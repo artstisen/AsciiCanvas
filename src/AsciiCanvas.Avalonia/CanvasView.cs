@@ -660,12 +660,16 @@ public sealed class CanvasView : Control
             shades[shade] = texture.ColorOf(shade, palette.DefaultBackground);
         }
 
+        // (one tint: a color per shade, looked up; two tints: a color per cell, as the tint of each cell differs)
+        var mixed = texture.SecondTint is not null;
         var colors = new uint[columns * rows];
         for (var y = 0; y < rows; y++)
         {
             for (var x = 0; x < columns; x++)
             {
-                colors[(y * columns) + x] = y < rows - pinnedRows ? shades[texture.ShadeAt(x, y, columns)] : palette.DefaultBackground;
+                colors[(y * columns) + x] = y >= rows - pinnedRows ? palette.DefaultBackground
+                    : mixed ? texture.ColorAt(x, y, columns, palette.DefaultBackground)
+                    : shades[texture.ShadeAt(x, y, columns)];
             }
         }
 

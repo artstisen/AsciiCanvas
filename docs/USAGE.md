@@ -316,6 +316,7 @@ over it, and it suits a console-style program (a `TextTerminal`) that writes pla
 canvas.Texture = new CanvasTexture
 {
     Tint = 0xFFFFFF,        // the color the shades are mixed toward (0xRRGGBB); white gives grays
+    SecondTint = null,      // a second color mixed with Tint in soft patches (0x9955FF), or null for Tint alone
     Strength = 7,           // shades above the background, 1 to CanvasTexture.MaxStrength (8)
     Fade = 60,              // percent of the width, from the right edge, that it fades out over (10 to 100)
     Dither = true,          // a fine grain between the shades; false shows bands
@@ -329,6 +330,8 @@ canvas.Texture = null;      // none (the default)
 - **Colors**: the shades are mixed in RGB from the palette's default background toward `Tint`, in steps of about 4 %, so they are
   finer than the 256-color palette of the cells allows. Keep the tint bright and let `Strength` set how strong it is: 8 is a mix of
   about 31 %.
+- **Two tints**: with `SecondTint`, a second, broader plasma pattern (`MixAt`) decides how much of each tint a cell gets, so
+  one color takes over from the other in soft patches (green and purple give an aurora). `ColorAt` gives the color of a cell.
 - **The pattern** is measured from the right edge, so a wider window shows more of it on the left. It is computed again only when
   the grid size, the texture or the pinned rows change.
 

@@ -107,6 +107,67 @@ public class CanvasTextureTests
     }
 
     [Fact]
+    public void MixAt_WithoutASecondTint_IsZero()
+    {
+        var texture = new CanvasTexture();
+
+        Assert.Equal(0, texture.MixAt(50, 10, 100));
+    }
+
+    [Fact]
+    public void MixAt_WithASecondTint_StaysBetweenZeroAndOne_AndReachesBothTints()
+    {
+        var texture = new CanvasTexture { SecondTint = 0x9955FF };
+
+        var mixes = Enumerable.Range(0, 40).SelectMany(y => Enumerable.Range(0, 160).Select(x => texture.MixAt(x, y, 160))).ToList();
+
+        Assert.All(mixes, mix => Assert.InRange(mix, 0, 1));
+        Assert.Contains(mixes, mix => mix < 0.2);
+        Assert.Contains(mixes, mix => mix > 0.8);
+    }
+
+    [Fact]
+    public void ColorAt_WithoutASecondTint_IsTheColorOfTheShade()
+    {
+        var texture = new CanvasTexture { Tint = 0x22DDEE };
+
+        for (var x = 60; x < 100; x++)
+        {
+            Assert.Equal(texture.ColorOf(texture.ShadeAt(x, 5, 100), 0x0C0C0C), texture.ColorAt(x, 5, 100, 0x0C0C0C));
+        }
+    }
+
+    [Fact]
+    public void ColorAt_WithASecondTint_MixesTheTintsByMixAt()
+    {
+        // (red and blue tints on black: the red channel follows the first tint, the blue the second)
+        var texture = new CanvasTexture
+        {
+            Tint = 0xFF0000,
+            SecondTint = 0x0000FF,
+            Strength = CanvasTexture.MaxStrength,
+            Fade = 100,
+            Dither = false
+        };
+        var cells = Enumerable.Range(0, 40).SelectMany(y => Enumerable.Range(0, 100).Select(x => (x, y)))
+            .Where(cell => texture.ShadeAt(cell.x, cell.y, 100) > 1).ToList();
+
+        var reddest = cells.MinBy(cell => texture.MixAt(cell.x, cell.y, 100));
+        var bluest = cells.MaxBy(cell => texture.MixAt(cell.x, cell.y, 100));
+        var red = texture.ColorAt(reddest.x, reddest.y, 100, 0x000000);
+        var blue = texture.ColorAt(bluest.x, bluest.y, 100, 0x000000);
+
+        Assert.True(red >> 16 > (red & 0xFF), red.ToString("X6", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True((blue & 0xFF) > blue >> 16, blue.ToString("X6", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Init_SecondTintAboveRgb_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CanvasTexture { SecondTint = 0x1000000 });
+    }
+
+    [Fact]
     public void Texture_Changed_RaisesPresentedOnlyWhenItDiffers()
     {
         using var canvas = new CellCanvas(10, 2);

@@ -7,6 +7,7 @@ namespace AsciiCanvas;
 /// <para>
 /// The shades are mixed from the palette's default background toward <see cref="Tint"/> in RGB, so they are finer than the
 /// 256-color palette of the cells allows. The pattern is measured from the right edge, so a wider window shows more of it on the left.
+/// With a <see cref="SecondTint"/>, the two tints are mixed by a second, broader pattern, so the colors change in soft patches.
 /// </para>
 /// </summary>
 public sealed record CanvasTexture
@@ -33,6 +34,26 @@ public sealed record CanvasTexture
             field = value;
         }
     } = 0xFFFFFF;
+
+    /// <summary>
+    /// A second color to mix with <see cref="Tint"/>, as 0xRRGGBB, or null (the default) for <see cref="Tint"/> alone. A second,
+    /// broader pattern decides how much of each tint a cell gets, so the texture shows soft patches where one color takes over from
+    /// the other (<see cref="MixAt"/>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is above 0xFFFFFF.</exception>
+    public uint? SecondTint
+    {
+        get;
+        init
+        {
+            if (value is { } tint)
+            {
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(tint, 0xFFFFFFu);
+            }
+
+            field = value;
+        }
+    }
 
     /// <summary>The number of shades above the background, 1 to <see cref="MaxStrength"/>; the strongest is used at the right edge. Default 7.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is outside 1 to <see cref="MaxStrength"/>.</exception>
@@ -98,16 +119,58 @@ public sealed record CanvasTexture
     /// <param name="shade">The shade, 0 to <see cref="MaxStrength"/>; 0 is the background itself.</param>
     /// <param name="background">The default background of the palette, as 0xRRGGBB.</param>
     /// <returns>The color as 0xRRGGBB.</returns>
-    public uint ColorOf(int shade, uint background)
+    public uint ColorOf(int shade, uint background) => Mix(background, Tint, Math.Clamp(shade, 0, MaxStrength) * StepAmount);
+
+    /// <summary>
+    /// How much of <see cref="SecondTint"/> a cell gets: 0 is <see cref="Tint"/> alone, 1 is <see cref="SecondTint"/> alone. A
+    /// slow plasma pattern, broader than the one of the shades and measured from the right edge in the same way; always 0 without
+    /// a <see cref="SecondTint"/>.
+    /// </summary>
+    /// <param name="column">The column of the cell.</param>
+    /// <param name="row">The row of the cell.</param>
+    /// <param name="columns">The width of the canvas, which the pattern is measured from.</param>
+    /// <returns>The share of <see cref="SecondTint"/>, 0 to 1.</returns>
+    public double MixAt(int column, int row, int columns)
     {
-        var amount = Math.Clamp(shade, 0, MaxStrength) * StepAmount;
+        if (SecondTint is null || columns <= 0 || column < 0 || column >= columns || row < 0)
+        {
+            return 0;
+        }
+
+        var x = columns - 1 - column;
+        // (patches about 50 columns by 30 rows, so both tints show in the part near the right edge where the shades are strong)
+        var v = (Math.Sin((x * 0.12) + 1.1) + Math.Sin((row * 0.2) - 0.6) + Math.Sin(((x - (row * 1.5)) * 0.08) + 2.0)) / 3;
+
+        // (smoothstep, so the colors keep apart in patches instead of meeting in a wide muddy middle)
+        var t = Math.Clamp((v + 1) / 2, 0, 1);
+        return t * t * (3 - (2 * t));
+    }
+
+    /// <summary>
+    /// The color of one cell: its shade (<see cref="ShadeAt"/>), mixed from <paramref name="background"/> toward the tint of the
+    /// cell, which is <see cref="Tint"/> mixed with any <see cref="SecondTint"/> by <see cref="MixAt"/>.
+    /// </summary>
+    /// <param name="column">The column of the cell.</param>
+    /// <param name="row">The row of the cell.</param>
+    /// <param name="columns">The width of the canvas, which the patterns and the fade are measured from.</param>
+    /// <param name="background">The default background of the palette, as 0xRRGGBB.</param>
+    /// <returns>The color as 0xRRGGBB.</returns>
+    public uint ColorAt(int column, int row, int columns, uint background)
+    {
+        var shade = ShadeAt(column, row, columns);
+        var tint = SecondTint is { } second ? Mix(Tint, second, MixAt(column, row, columns)) : Tint;
+        return Mix(background, tint, shade * StepAmount);
+    }
+
+    private static uint Mix(uint from, uint to, double amount)
+    {
         return (Channel(16) << 16) | (Channel(8) << 8) | Channel(0);
 
         uint Channel(int shift)
         {
-            var from = (background >> shift) & 0xFF;
-            var to = (Tint >> shift) & 0xFF;
-            return (uint)Math.Round(from + ((to - (double)from) * amount));
+            var a = (from >> shift) & 0xFF;
+            var b = (to >> shift) & 0xFF;
+            return (uint)Math.Round(a + ((b - (double)a) * amount));
         }
     }
 }
