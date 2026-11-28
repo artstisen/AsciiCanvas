@@ -24,6 +24,12 @@ public sealed class CanvasAppOptions
     /// <summary>Whether the window has the frame of the operating system or none, so the program draws its own. See <see cref="CanvasFrame.None"/>.</summary>
     public CanvasFrame Frame { get; init; } = CanvasFrame.System;
 
+    /// <summary>
+    /// A frame of cells drawn around the grid from the start, in place of the frame of the operating system, or
+    /// <see langword="null"/> (the default) for none. The program can change it later with <see cref="CellCanvas.Frame"/>.
+    /// </summary>
+    public CellFrame? CellFrame { get; init; }
+
     /// <summary>The initial number of columns.</summary>
     public int Columns { get; init; } = 80;
 

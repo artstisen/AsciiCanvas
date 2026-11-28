@@ -70,6 +70,9 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     /// <summary>Raised on the calling thread when the program sets <see cref="WindowState"/>. Hosts should marshal to their UI thread and change the window.</summary>
     public event Action<CanvasWindowState>? WindowStateRequested;
 
+    /// <summary>Raised on the calling thread after <see cref="Frame"/> changed, with the new frame. Hosts should marshal to their UI thread.</summary>
+    public event Action<CellFrame?>? FrameChanged;
+
     /// <summary>Input from the user. Hosts post to it; programs read from it.</summary>
     public CanvasInput Input { get; } = new();
 
@@ -222,6 +225,39 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         }
 
         set => WindowStateRequested?.Invoke(value);
+    }
+
+    /// <summary>
+    /// A frame of cells that the host draws around the grid in place of the title bar and border of the operating system: a box,
+    /// a title bar or a line, with <see cref="Title"/> and buttons to minimize, maximize and close the window
+    /// (<see cref="CellFrame"/>). Set it at any time; the host takes the frame of the operating system away while it is set,
+    /// and gives it back for <see langword="null"/> (the default). The grid stays inside the frame: the window keeps its size
+    /// and the grid gets the cells that are left, and in full screen the frame is not shown. Nothing happens without a host.
+    /// </summary>
+    public CellFrame? Frame
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return field;
+            }
+        }
+
+        set
+        {
+            bool changed;
+            lock (_gate)
+            {
+                changed = field != value;
+                field = value;
+            }
+
+            if (changed)
+            {
+                FrameChanged?.Invoke(value);
+            }
+        }
     }
 
     /// <summary>

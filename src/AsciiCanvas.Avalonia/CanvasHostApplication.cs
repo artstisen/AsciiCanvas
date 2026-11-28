@@ -53,7 +53,7 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 Title = options.Title,
                 Content = view,
                 SizeToContent = SizeToContent.WidthAndHeight,
-                WindowDecorations = options.Frame == CanvasFrame.None ? WindowDecorations.None : WindowDecorations.Full,
+                WindowDecorations = Decorations(options.CellFrame),
                 Background = new SolidColorBrush(Color.FromUInt32(0xFF000000 | options.Palette.DefaultBackground)),
             };
             window.Closing += (_, e) =>
@@ -68,7 +68,20 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
             window.Closed += (_, _) => canvas.Close();
             canvas.Title = options.Title;
             canvas.ScrollbackLimit = options.ScrollbackLines ?? 0;
-            canvas.TitleChanged += title => Dispatcher.UIThread.Post(() => window.Title = title);
+            canvas.TitleChanged += title => Dispatcher.UIThread.Post(() =>
+            {
+                window.Title = title;
+                // (the title is drawn in a frame of cells too)
+                view.InvalidateVisual();
+            });
+            canvas.Frame = options.CellFrame;
+            canvas.FrameChanged += frame => Dispatcher.UIThread.Post(() =>
+            {
+                // (a frame of cells: the window keeps its size, and the grid gets the cells inside the frame)
+                window.SizeToContent = SizeToContent.Manual;
+                window.WindowDecorations = Decorations(frame);
+                view.RefreshFrame();
+            });
             canvas.Icon = options.Icon;
             canvas.IconChanged += () => Dispatcher.UIThread.Post(() => ApplyIcon(window, canvas.Icon));
             canvas.GridSizeRequested += (columns, rows) => Dispatcher.UIThread.Post(() =>
@@ -111,6 +124,8 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 if (e.Property == Window.WindowStateProperty)
                 {
                     canvas.ReportWindowState(FromWindowState(window.WindowState));
+                    // (a frame of cells is not shown in full screen, and its maximize button follows the state)
+                    view.RefreshFrame();
                 }
             };
             canvas.ExitRequested += () => Dispatcher.UIThread.Post(() => CloseWindow(window));
@@ -159,6 +174,10 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
             Dispatcher.UIThread.Post(() => CloseWindow(window));
         }
     }
+
+    // The frame of the operating system, unless the program draws its own (CanvasFrame.None) or a frame of cells is drawn
+    private WindowDecorations Decorations(CellFrame? frame) =>
+        options.Frame == CanvasFrame.None || frame is not null ? WindowDecorations.None : WindowDecorations.Full;
 
     private static WindowState ToWindowState(CanvasWindowState state) => state switch
     {

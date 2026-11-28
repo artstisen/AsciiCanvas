@@ -64,6 +64,7 @@ public sealed class CanvasView : Control
         AvaloniaProperty.Register<CanvasView, bool>(nameof(InterceptPasteShortcut), true);
 
     private readonly CellGrid _frame = new(1, 1);
+    private readonly CellGrid _frameCells = new(1, 1); // The whole window in cells, for the frame of cells (CellCanvas.Frame)
     private readonly RenderResources _resources = new();
     private readonly RenderStatistics _statistics = new(TimeProvider.System);
     private readonly DispatcherTimer _blinkTimer = new() { Interval = TimeSpan.FromMilliseconds(530) };
@@ -208,8 +209,28 @@ public sealed class CanvasView : Control
     public Size MeasureGrid(int columns, int rows)
     {
         var (cellWidth, cellHeight) = NaturalCellSize();
-        return new Size(columns * cellWidth, rows * cellHeight);
+        var (left, top, right, bottom) = FrameInsets;
+        return new Size((columns + left + right) * cellWidth, (rows + top + bottom) * cellHeight);
     }
+
+    /// <summary>
+    /// Lays the grid out again for the frame of cells (<see cref="CellCanvas.Frame"/>) after it changed, or the window state did:
+    /// the grid gets the cells inside the frame, and the frame is drawn again. Hosts call it on the UI thread.
+    /// </summary>
+    public void RefreshFrame()
+    {
+        ApplyFillSizing(Bounds.Size);
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
+    // The frame of cells shown now: none in full screen, where the frame of a window is not shown either
+    private CellFrame? ShownFrame =>
+        Canvas.Frame is { } frame && TopLevel.GetTopLevel(this) is not Window { WindowState: WindowState.FullScreen } ? frame : null;
+
+    // The rows and columns the frame of cells takes around the grid
+    private (int Left, int Top, int Right, int Bottom) FrameInsets =>
+        ShownFrame is { } frame ? CellFrameLayout.Insets(frame.Style) : (0, 0, 0, 0);
 
     /// <inheritdoc/>
     public override void Render(DrawingContext context)
@@ -494,8 +515,30 @@ public sealed class CanvasView : Control
             return true;
         }
 
+        // A press on the frame of cells: its buttons, or the title row, which moves the window as a drag region does; the
+        // rest of the frame (the sides of a box) is not the program's, and does nothing
+        if (FramePartAt(position) is { } part)
+        {
+            switch (part)
+            {
+                case CellFramePart.Minimize:
+                    window.WindowState = WindowState.Minimized;
+                    return true;
+                case CellFramePart.Maximize when window.CanResize:
+                    window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                    return true;
+                case CellFramePart.Close:
+                    window.Close();
+                    return true;
+                case CellFramePart.Title:
+                    break;
+                default:
+                    return true;
+            }
+        }
+
         // (a window in full screen is not moved, nor maximized by a double-click: Alt+Enter or F11 brings it back)
-        if (!IsOverDragRegion(position) || window.WindowState == WindowState.FullScreen)
+        else if (!IsOverDragRegion(position) || window.WindowState == WindowState.FullScreen)
         {
             return false;
         }
@@ -513,6 +556,33 @@ public sealed class CanvasView : Control
         }
 
         return true;
+    }
+
+    // The part of the frame of cells at a point, or null when the point is in the program's grid (or there is no frame)
+    private CellFramePart? FramePartAt(Point position)
+    {
+        if (ShownFrame is not { } frame)
+        {
+            return null;
+        }
+
+        var (left, top, right, bottom) = CellFrameLayout.Insets(frame.Style);
+        var layout = ComputeLayout(Canvas.Columns, Canvas.Rows, out _);
+        if (layout.CellWidth <= 0 || layout.CellHeight <= 0)
+        {
+            return null;
+        }
+
+        var column = (int)Math.Floor((position.X - layout.OffsetX) / layout.CellWidth) + left;
+        var row = (int)Math.Floor((position.Y - layout.OffsetY) / layout.CellHeight) + top;
+        var windowColumns = Canvas.Columns + left + right;
+        var inGrid = column >= left && column < left + Canvas.Columns && row >= top && row < top + Canvas.Rows;
+        if (inGrid || row >= Canvas.Rows + top + bottom)
+        {
+            return null;
+        }
+
+        return CellFrameLayout.PartAt(frame.Style, column, row, windowColumns);
     }
 
     private bool IsOverDragRegion(Point position)
@@ -605,6 +675,49 @@ public sealed class CanvasView : Control
                 var cursorY = Math.Clamp(info.CursorRow, 0, rows - 1);
                 uint? cursorColor = info.CursorColor.IsDefault ? null : palette.Resolve(info.CursorColor, true);
                 renderer.DrawCursor(_frame[cursorX, cursorY], cursorX, cursorY, info.CursorShape, IsFocused, cursorColor);
+            }
+
+            DrawCellFrame(context, palette, layout, fontSize, columns, rows);
+        }
+    }
+
+    // The frame of cells around the grid (CellCanvas.Frame): drawn into a grid of the whole window, and only its cells painted,
+    // on the default background, so the program's grid inside it stays as it was drawn
+    private void DrawCellFrame(DrawingContext context, ColorPalette palette, GridLayout layout, double fontSize, int columns, int rows)
+    {
+        if (ShownFrame is not { } frame)
+        {
+            return;
+        }
+
+        var (left, top, right, bottom) = CellFrameLayout.Insets(frame.Style);
+        var windowColumns = columns + left + right;
+        var windowRows = rows + top + bottom;
+        _frameCells.Resize(windowColumns, windowRows);
+        _frameCells.Fill(Cell.Blank());
+        CellFrameLayout.Draw(_frameCells, frame, Canvas.Title);
+        var windowLayout = layout with
+        {
+            OffsetX = layout.OffsetX - (left * layout.CellWidth),
+            OffsetY = layout.OffsetY - (top * layout.CellHeight),
+        };
+        var renderer = new CellRenderer(_resources, context, palette, windowLayout, FontFamily, fontSize, RenderScaling);
+        for (var y = 0; y < windowRows; y++)
+        {
+            if (y < top || y >= top + rows)
+            {
+                renderer.DrawRow(_frameCells.Row(y), y);
+                continue;
+            }
+
+            for (var x = 0; x < left; x++)
+            {
+                renderer.DrawForeground(_frameCells[x, y], x, y, invert: false);
+            }
+
+            for (var x = left + columns; x < windowColumns; x++)
+            {
+                renderer.DrawForeground(_frameCells[x, y], x, y, invert: false);
             }
         }
     }
@@ -798,25 +911,35 @@ public sealed class CanvasView : Control
 
         var (cellWidth, cellHeight) = NaturalCellSize();
         var (columns, rows) = GridLayout.CountFor(size.Width, size.Height, cellWidth, cellHeight);
+        var (left, top, right, bottom) = FrameInsets;
+        columns = Math.Max(1, columns - left - right);
+        rows = Math.Max(1, rows - top - bottom);
         if (columns != Canvas.Columns || rows != Canvas.Rows)
         {
             Canvas.Resize(columns, rows);
         }
     }
 
+    // (with a frame of cells, the grid sits inside it: moved right and down by the cells of the frame)
     private GridLayout ComputeLayout(int columns, int rows, out double fontSize)
     {
         var (advance, height) = FontMetrics;
+        var (left, top, right, bottom) = FrameInsets;
         if (Sizing == CanvasSizing.FillWithCells)
         {
             var (cellWidth, cellHeight) = NaturalCellSize();
             fontSize = FontSize;
-            return new GridLayout(cellWidth, cellHeight, 0, 0);
+            return new GridLayout(cellWidth, cellHeight, left * cellWidth, top * cellHeight);
         }
 
-        var layout = GridLayout.Fit(Bounds.Width, Bounds.Height, columns, rows, advance / height, PreserveAspectRatio);
+        var layout = GridLayout.Fit(Bounds.Width, Bounds.Height, columns + left + right, rows + top + bottom, advance / height,
+            PreserveAspectRatio);
         fontSize = layout.CellWidth <= 0 ? FontSize : Math.Min(layout.CellWidth * 100 / advance, layout.CellHeight * 100 / height);
-        return layout;
+        return layout with
+        {
+            OffsetX = layout.OffsetX + (left * layout.CellWidth),
+            OffsetY = layout.OffsetY + (top * layout.CellHeight),
+        };
     }
 
     private (int Column, int Row) CellAt(Point point)

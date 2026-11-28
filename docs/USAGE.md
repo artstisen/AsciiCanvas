@@ -340,6 +340,29 @@ number. While the view is scrolled back, those rows stay where they are and the 
 visible in them. When the canvas is resized, they stay at the bottom; with `KeepCursorRowOnShrink`, a smaller canvas first takes the
 blank rows above them (one is left, for the next line) and only then moves the top rows into the scrollback.
 
+## A frame of cells
+
+`canvas.Frame` replaces the title bar and border of the operating system with a frame that the host draws in cells around the
+grid, in the font of the cells: a box, a title bar or a line, with `canvas.Title` and buttons to minimize, maximize and close.
+
+```csharp
+canvas.Frame = new CellFrame
+{
+    Style = CellFrameStyle.Box,                     // Box (around the grid), Bar (a title row) or Line (a title row as a line)
+    LineStyle = new CellStyle(CellColor.BrightBlack), // the lines and the buttons
+    TitleStyle = new CellStyle(CellColor.BrightGreen), // the title
+};
+canvas.Frame = null;                                // the frame of the operating system again (the default)
+```
+
+- **The grid stays the program's**: the frame is drawn outside it, so scrolling, the scrollback, the pinned rows and the
+  terminals work as without it. The window keeps its size, and the grid gets the cells inside the frame (a `ResizeEvent`).
+- **It works like a frame**: dragging the title row moves the window, a double-click maximizes or restores it, the edges resize
+  it, and the close button asks to close as the system's does (a `CloseRequestedEvent` with `InterceptClose`). In full screen
+  the frame is not shown.
+- **It can change at any time**, and `CanvasAppOptions.CellFrame` opens the window with it. `CellFrameLayout` holds the pure
+  geometry (the insets, the cells drawn, the part at a cell), for tests and other hosts.
+
 ## Windows without a frame
 
 With `Frame = CanvasFrame.None` the window has no title bar and no border: the whole window is the canvas, and the program draws
