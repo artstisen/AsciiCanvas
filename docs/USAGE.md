@@ -251,6 +251,7 @@ new CanvasAppOptions
     ShowDiagnostics = false,
     AllowDiagnosticsToggle = true,           // F3 shows frame times
     AllowFullScreenToggle = true,            // Alt+Enter and F11 switch to full screen and back
+    SnapToCells = true,                      // after a new font or frame, the window is as large as its whole cells
     ScrollbackLines = 1000,                  // rows kept for scrolling back; RunTerminal's default, 0 turns it off
 }
 ```
@@ -258,6 +259,9 @@ new CanvasAppOptions
 - **Grid size**: `canvas.RequestGridSize(120, 40);` makes the window just large enough for 120 columns and 40 rows at the font
   size (from maximized or full screen, it is made normal first); the canvas gets the size from the host with a `ResizeEvent`.
   `CanvasAppOptions.Columns` and `Rows` are the size at start-up. Without a host the canvas is resized at once.
+- **Snap to cells**: with `CanvasAppOptions.SnapToCells` and `CanvasSizing.FillWithCells`, the window gets a little smaller after
+  a change of font, font size or frame, so whole cells fill it. Changes back and forth come back to the same size. A window
+  resized by hand, maximized or in full screen is left as it is.
 - **Font**: `canvas.FontName = "JetBrains Mono";` switches to the other embedded font at any time (`"Cascadia Mono"` back; empty:
   the font of the options; another name is ignored). `CanvasFonts.FromName(name)` gives the font of a name. The window keeps its
   size, as with the font size.

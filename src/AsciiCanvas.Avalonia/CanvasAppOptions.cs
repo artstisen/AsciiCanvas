@@ -66,6 +66,13 @@ public sealed class CanvasAppOptions
     /// </summary>
     public bool AllowFullScreenToggle { get; init; }
 
+    /// <summary>
+    /// After a change of the font, the font size or the frame, makes the window a little smaller, so whole cells fill it and no
+    /// part of a cell is left at the right and the bottom. Only with <see cref="CanvasSizing.FillWithCells"/>, and not in a
+    /// maximized window or in full screen. A window resized by hand keeps the size it is given.
+    /// </summary>
+    public bool SnapToCells { get; init; }
+
     /// <summary>Turns Ctrl+V, Cmd+V and Shift+Insert into a <see cref="PasteEvent"/>. See <see cref="CanvasView.InterceptPasteShortcut"/>.</summary>
     public bool InterceptPasteShortcut { get; init; } = true;
 

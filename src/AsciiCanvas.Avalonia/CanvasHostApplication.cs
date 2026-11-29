@@ -74,9 +74,24 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 // (the title is drawn in a frame of cells too)
                 view.InvalidateVisual();
             });
+            var snap = new GridSnap();
+
+            // The size before a change of the font or the frame, and, when all the changes of it are made, the window made
+            // as large as its whole cells
+            void SnapAfterChange()
+            {
+                if (!options.SnapToCells || !snap.Begin(window.ClientSize.Width, window.ClientSize.Height))
+                {
+                    return;
+                }
+
+                Dispatcher.UIThread.Post(() => SnapToCells(window, view, snap), DispatcherPriority.Background);
+            }
+
             canvas.Frame = options.CellFrame;
             canvas.FrameChanged += _ => Dispatcher.UIThread.Post(() =>
             {
+                SnapAfterChange();
                 // (a frame of cells: the window keeps its size, and the grid gets the cells inside the frame)
                 window.SizeToContent = SizeToContent.Manual;
                 // (the frame it is now: a later change may have come before this one is applied)
@@ -89,6 +104,7 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
             {
                 // The window just large enough for the cells: back from maximized or full screen first. (Half a pixel
                 // more, so the cells counted from the window are not one fewer by a rounding of the sizes.)
+                snap.Forget();
                 window.WindowState = WindowState.Normal;
                 if (view.Sizing == CanvasSizing.ScaleToFit)
                 {
@@ -109,11 +125,13 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                     return;
                 }
 
+                SnapAfterChange();
                 window.SizeToContent = SizeToContent.Manual;
                 view.FontFamily = family;
             });
             canvas.FontSizeChanged += size => Dispatcher.UIThread.Post(() =>
             {
+                SnapAfterChange();
                 // The window keeps its size: the cells change, not the window (it would grow off the screen).
                 window.SizeToContent = SizeToContent.Manual;
                 view.FontSize = size;
@@ -173,6 +191,26 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
         if (failed || options.CloseWindowWhenProgramEnds)
         {
             Dispatcher.UIThread.Post(() => CloseWindow(window));
+        }
+    }
+
+    // The window made as large as its whole cells. Not maximized or in full screen, where it fills the screen
+    private static void SnapToCells(Window window, CanvasView view, GridSnap snap)
+    {
+        if (window.WindowState != WindowState.Normal || view.Sizing != CanvasSizing.FillWithCells)
+        {
+            snap.Cancel();
+            return;
+        }
+
+        // (one cell: the size of two columns and rows less that of one, so a frame of cells is left out)
+        var one = view.MeasureGrid(1, 1);
+        var two = view.MeasureGrid(2, 2);
+        var size = window.ClientSize;
+        if (snap.End(size.Width, size.Height, two.Width - one.Width, two.Height - one.Height) is { } target)
+        {
+            window.Width = target.Width;
+            window.Height = target.Height;
         }
     }
 
