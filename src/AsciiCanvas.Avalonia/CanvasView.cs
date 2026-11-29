@@ -367,6 +367,11 @@ public sealed class CanvasView : Control
             return;
         }
 
+        if (InputMapping.IsCloseShortcut(key, modifiers))
+        {
+            return;
+        }
+
         if (InterceptPasteShortcut && InputMapping.IsPasteShortcut(key, modifiers))
         {
             e.Handled = true;

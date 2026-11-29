@@ -159,6 +159,7 @@ switch (await canvas.Input.ReadAsync(canvas.Closed))
 Redraw();
 ```
 
+- Alt+F4 is not given to the program: it closes the window, as the operating system does it (with `InterceptClose`, as a `CloseRequestedEvent`).
 - `KeyModifiers` are `Shift`, `Control`, `Alt` and `Meta` (the Command key on a Mac). A program that wants "Ctrl+S" on every
   platform should accept `Control` or `Meta`.
 - `Key` names: `A`-`Z`, `D0`-`D9`, `NumPad0`-`9`, `F1`-`F12`, `Left`/`Right`/`Up`/`Down`, `Home`/`End`/`PageUp`/`PageDown`,

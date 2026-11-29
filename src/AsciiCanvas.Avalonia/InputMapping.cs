@@ -41,6 +41,9 @@ internal static class InputMapping
         return result;
     }
 
+    /// <summary>Alt+F4 closes the window: left to the operating system, and not given to the program.</summary>
+    public static bool IsCloseShortcut(Key key, KeyModifiers modifiers) => key == Key.F4 && modifiers == KeyModifiers.Alt;
+
     /// <summary>
     /// Keys that must not also trigger Avalonia's own handling (focus movement and the like). Ctrl+Alt together is left
     /// unhandled: it is how Windows reports AltGr, which types characters such as <c>$ @ { [ \</c> on many layouts, and a handled
