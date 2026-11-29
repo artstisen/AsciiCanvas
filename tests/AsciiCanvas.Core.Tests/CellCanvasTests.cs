@@ -389,6 +389,34 @@ public class CellCanvasTests
     }
 
     [Fact]
+    public void Palette_Changed_RaisesPaletteChangedOnlyWhenItDiffers()
+    {
+        using var canvas = new CellCanvas(10, 5);
+        var palettes = new List<ColorPalette>();
+        canvas.PaletteChanged += palettes.Add;
+
+        Assert.Same(ColorPalette.Campbell, canvas.Palette);
+        canvas.Palette = ColorPalette.Xterm;
+        canvas.Palette = ColorPalette.Xterm;
+
+        Assert.Equal([ColorPalette.Xterm], palettes);
+        Assert.Throws<ArgumentNullException>(() => canvas.Palette = null!);
+    }
+
+    [Fact]
+    public void ColorPalette_With_ChangesOneColorOfACopy()
+    {
+        var palette = ColorPalette.Campbell.With(201, 0x123456);
+
+        Assert.Equal(0x123456u, palette[201]);
+        Assert.Equal(0xFF00FFu, ColorPalette.Campbell[201]);
+        Assert.Equal(ColorPalette.Campbell[200], palette[200]);
+        Assert.Equal(ColorPalette.Campbell.DefaultBackground, palette.DefaultBackground);
+        Assert.Throws<ArgumentOutOfRangeException>(() => palette.With(256, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => palette.With(-1, 0));
+    }
+
+    [Fact]
     public void FontName_Changed_RaisesFontNameChangedOnlyWhenItDiffers()
     {
         using var canvas = new CellCanvas(10, 2);

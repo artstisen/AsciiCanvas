@@ -73,6 +73,9 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     /// <summary>Raised on the calling thread after <see cref="Frame"/> changed, with the new frame. Hosts should marshal to their UI thread.</summary>
     public event Action<CellFrame?>? FrameChanged;
 
+    /// <summary>Raised on the calling thread after <see cref="Palette"/> changed, with the new palette. Hosts should marshal to their UI thread.</summary>
+    public event Action<ColorPalette>? PaletteChanged;
+
     /// <summary>Input from the user. Hosts post to it; programs read from it.</summary>
     public CanvasInput Input { get; } = new();
 
@@ -259,6 +262,39 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// The colors the cells are shown in. Set it at any time: the host shows all the cells in it, also those in the scrollback,
+    /// as a cell keeps the number of a color and not the color itself. <see cref="ColorPalette.Campbell"/> by default; a host
+    /// sets the palette of its options first.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    public ColorPalette Palette
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return field;
+            }
+        }
+
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            bool changed;
+            lock (_gate)
+            {
+                changed = !ReferenceEquals(field, value);
+                field = value;
+            }
+
+            if (changed)
+            {
+                PaletteChanged?.Invoke(value);
+            }
+        }
+    } = ColorPalette.Campbell;
 
     /// <summary>
     /// The cells that move the window when the user drags them, for a window without a frame. Typically the title bar, without

@@ -118,7 +118,9 @@ var gray = CellColor.Gray(12);                                  // 24-step gray 
 - `CellColor` is the 256-color palette: 16 named colors (`Black` ... `BrightWhite`), `Cube(r, g, b)`, `Gray(level)`,
   `FromIndex(0-255)`, and `Default` (the palette's default foreground or background).
 - `CellAttributes`: `Bold`, `Dim`, `Italic`, `Underline`, `Strikethrough`, `Reverse`.
-- A `ColorPalette` (`Campbell` by default, or `Xterm`, or your own) maps colors to RGB. Set it with `CanvasAppOptions.Palette`.
+- A `ColorPalette` (`Campbell` by default, or `Xterm`, or your own) maps colors to RGB. Set it with `CanvasAppOptions.Palette`,
+  and change it at any time with `canvas.Palette`: all the cells are shown in it, also those in the scrollback.
+  `palette.With(201, 0xFF79C6)` gives a palette with another color for one index.
 
 ## Input
 

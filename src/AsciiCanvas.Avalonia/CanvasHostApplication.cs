@@ -54,7 +54,7 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 Content = view,
                 SizeToContent = SizeToContent.WidthAndHeight,
                 WindowDecorations = Decorations(options.CellFrame),
-                Background = new SolidColorBrush(Color.FromUInt32(0xFF000000 | options.Palette.DefaultBackground)),
+                Background = BackgroundOf(options.Palette),
             };
             window.Closing += (_, e) =>
             {
@@ -97,6 +97,15 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 // (the frame it is now: a later change may have come before this one is applied)
                 window.WindowDecorations = Decorations(canvas.Frame);
                 view.RefreshFrame();
+            });
+            canvas.Palette = options.Palette;
+            canvas.PaletteChanged += _ => Dispatcher.UIThread.Post(() =>
+            {
+                // (the palette it is now: a later change may have come before this one is applied. The window behind the
+                // cells has the background of the palette too)
+                var palette = canvas.Palette;
+                view.Palette = palette;
+                window.Background = BackgroundOf(palette);
             });
             canvas.Icon = options.Icon;
             canvas.IconChanged += () => Dispatcher.UIThread.Post(() => ApplyIcon(window, canvas.Icon));
@@ -193,6 +202,9 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
             Dispatcher.UIThread.Post(() => CloseWindow(window));
         }
     }
+
+    private static SolidColorBrush BackgroundOf(ColorPalette palette) =>
+        new(Color.FromUInt32(0xFF000000 | palette.DefaultBackground));
 
     // The window made as large as its whole cells. Not maximized or in full screen, where it fills the screen
     private static void SnapToCells(Window window, CanvasView view, GridSnap snap)

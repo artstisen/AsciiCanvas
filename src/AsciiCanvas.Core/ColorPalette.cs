@@ -34,6 +34,14 @@ public sealed class ColorPalette
         DefaultBackground = defaultBackground;
     }
 
+    private ColorPalette(ColorPalette other, int index, uint color)
+    {
+        other._colors.CopyTo(_colors, 0);
+        _colors[index] = color;
+        DefaultForeground = other.DefaultForeground;
+        DefaultBackground = other.DefaultBackground;
+    }
+
     /// <summary>Windows Terminal "Campbell" scheme.</summary>
     public static ColorPalette Campbell { get; } = new(
         [
@@ -67,6 +75,18 @@ public sealed class ColorPalette
     /// <param name="foreground">True to resolve a default color as foreground, false as background.</param>
     public uint Resolve(CellColor color, bool foreground) =>
         color.IsDefault ? (foreground ? DefaultForeground : DefaultBackground) : _colors[color.Index];
+
+    /// <summary>The same palette with another color for one index, also one of the cube or the grayscale ramp.</summary>
+    /// <param name="index">The palette index, 0-255.</param>
+    /// <param name="color">The color as 0xRRGGBB.</param>
+    /// <returns>A new palette; this one is unchanged.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The index is not 0-255.</exception>
+    public ColorPalette With(int index, uint color)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, 255);
+        return new ColorPalette(this, index, color);
+    }
 
     private static uint Rgb(int r, int g, int b) => (uint)((r << 16) | (g << 8) | b);
 }
