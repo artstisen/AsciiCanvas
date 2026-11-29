@@ -118,6 +118,12 @@ public sealed class TextTerminal(CellCanvas canvas)
     /// </summary>
     public TextReader In => field ??= new TerminalTextReader(this);
 
+    /// <summary>
+    /// True when the last key press read (by <see cref="ReadKeyAsync"/>, or as the end of a line by
+    /// <see cref="ReadLineAsync"/> and <see cref="In"/>) came from a paste (Ctrl+V and the like), not from typing.
+    /// </summary>
+    public bool LastKeyPasted { get; private set; }
+
     /// <summary>True when a key press or typed text is waiting, so <see cref="ReadKeyAsync"/> would return at once.</summary>
     public bool KeyAvailable
     {
@@ -371,7 +377,9 @@ public sealed class TextTerminal(CellCanvas canvas)
             Queue(input);
         }
 
-        return _pending[_pendingIndex++];
+        var press = _pending[_pendingIndex++];
+        LastKeyPasted = press.Pasted;
+        return press;
     }
 
     private void Queue(InputEvent input)

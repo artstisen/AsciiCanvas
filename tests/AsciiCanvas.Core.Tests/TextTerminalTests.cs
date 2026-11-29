@@ -3,6 +3,20 @@ namespace AsciiCanvas.Tests;
 public class TextTerminalTests
 {
     [Fact]
+    public async Task LastKeyPasted_TellsALinePastedFromOneTyped()
+    {
+        using var canvas = new CellCanvas(20, 4);
+        var terminal = new TextTerminal(canvas);
+        canvas.Input.Post(new PasteEvent("one\ntwo"));
+        canvas.Input.Post(new KeyEvent(Key.Enter));
+
+        Assert.Equal("one", await terminal.ReadLineAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.True(terminal.LastKeyPasted);
+        Assert.Equal("two", await terminal.ReadLineAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.False(terminal.LastKeyPasted);
+    }
+
+    [Fact]
     public void Write_TextLongerThanScreen_WrapsAndScrollsAtBottom()
     {
         using var canvas = new CellCanvas(4, 2);

@@ -86,11 +86,8 @@ public sealed class CanvasView : Control
     // The part of a scrollback row that wheel movement has not scrolled yet.
     private double _wheelScrollRows;
 
-    // A button pressed in the grid is held: moves and the release go to the program, also over the frame
-    private bool _gridPress;
-
-    // A button pressed on the frame or a drag region is held: its moves and its release are not the program's
-    private bool _windowPress;
+    // The buttons held: pressed in the grid (the program's), or on the frame or a drag region
+    private readonly MousePresses _presses = new();
     private ResizeEdge _cursorEdge;
 
     static CanvasView()
@@ -419,9 +416,10 @@ public sealed class CanvasView : Control
         base.OnPointerPressed(e);
         Focus();
         var point = e.GetCurrentPoint(this);
+        SyncPresses(point.Properties);
         if (point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed && TryStartWindowAction(e, point.Position))
         {
-            _windowPress = true;
+            _presses.PressOnWindow(MouseButton.Left);
             e.Handled = true;
             return;
         }
@@ -433,14 +431,12 @@ public sealed class CanvasView : Control
         }
 
         // (the frame is not the program's: no press there reaches it, nor its release)
-        if (!_gridPress && FramePartAt(point.Position) is not null)
+        if (!_presses.Press(button, FramePartAt(point.Position) is not null))
         {
-            _windowPress = true;
             e.Handled = true;
             return;
         }
 
-        (_gridPress, _windowPress) = (true, false);
         e.Pointer.Capture(this);
         PostMouse(point.Position, button, MouseAction.Press, 0, e.KeyModifiers);
         e.Handled = true;
@@ -457,19 +453,18 @@ public sealed class CanvasView : Control
             return;
         }
 
-        var properties = point.Properties;
-        var last = !properties.IsLeftButtonPressed && !properties.IsMiddleButtonPressed && !properties.IsRightButtonPressed;
-        if (_windowPress)
+        if (_presses.Release(button))
         {
-            _windowPress = !last;
-            e.Handled = true;
-            return;
+            // (a drag goes on while another button is held)
+            if (_presses.HeldInGrid.Count == 0)
+            {
+                e.Pointer.Capture(null);
+            }
+
+            PostMouse(point.Position, button, MouseAction.Release, 0, e.KeyModifiers);
         }
 
-        // (the last button released ends what began in the grid)
-        _gridPress &= !last;
-        e.Pointer.Capture(null);
-        PostMouse(point.Position, button, MouseAction.Release, 0, e.KeyModifiers);
+        SyncPresses(point.Properties);
         e.Handled = true;
     }
 
@@ -479,8 +474,9 @@ public sealed class CanvasView : Control
         base.OnPointerMoved(e);
         var point = e.GetCurrentPoint(this);
         UpdateCursor(e);
+        SyncPresses(point.Properties);
         // (over the frame the program gets no moves, unless they go on from a press in the grid)
-        if (!_gridPress && (_windowPress || FramePartAt(point.Position) is not null))
+        if (!_presses.Move(FramePartAt(point.Position) is not null))
         {
             return;
         }
@@ -498,6 +494,21 @@ public sealed class CanvasView : Control
             : properties.IsRightButtonPressed ? MouseButton.Right
             : MouseButton.None;
         Canvas.Input.Post(new MouseEvent(cell.Column, cell.Row, button, MouseAction.Move, 0, InputMapping.MapModifiers(e.KeyModifiers)));
+    }
+
+    // The buttons that are no longer held, though no release came for them: the program gets those of the presses it got
+    private void SyncPresses(PointerPointProperties properties)
+    {
+        foreach (var button in _presses.Sync(button => button switch
+        {
+            MouseButton.Left => properties.IsLeftButtonPressed,
+            MouseButton.Middle => properties.IsMiddleButtonPressed,
+            _ => properties.IsRightButtonPressed,
+        }))
+        {
+            var (column, row) = (Math.Max(0, _lastMouseCell.Column), Math.Max(0, _lastMouseCell.Row));
+            Canvas.Input.Post(new MouseEvent(column, row, button, MouseAction.Release, 0, KeyModifiers.None));
+        }
     }
 
     /// <inheritdoc/>

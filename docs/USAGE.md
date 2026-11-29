@@ -192,7 +192,8 @@ Redraw();
   `ConsoleKeyMap.FromKeyPress(press)` and `ConsoleKeyMap.FromChar(c)` do the same for one `KeyPress` (from
   `TextTerminal.ReadKeyAsync`) or one typed character.
 - A key from a paste can be told from a typed one: the `KeyPress` of a paste has `Pasted` set, and
-  `TerminalConsole.LastKeyPasted` tells whether the last key `ReadKey` returned came from one (not a member of `System.Console`,
+  `TextTerminal.LastKeyPasted` tells whether the last key press read (also the Enter that ended a line) came from one, and
+  `TerminalConsole.LastKeyPasted` whether the last key `ReadKey` returned did (not a member of `System.Console`,
   which cannot tell). A program with keys of its own, as the normal mode of an editor, can then put pasted text in as text.
 
 ### Closing
@@ -360,7 +361,8 @@ canvas.Frame = null;                                // the frame of the operatin
 - **The grid stays the program's**: the frame is drawn outside it, so scrolling, the scrollback, the pinned rows and the
   terminals work as without it. The window keeps its size, and with `FillWithCells` the grid gets the cells inside the frame (a
   `ResizeEvent`); with `ScaleToFit` the grid keeps its size and the cells are scaled. Mouse events on the frame do not reach the
-  program, unless a drag began in the grid.
+  program, unless a drag began in the grid (the wheel scrolls the scrollback there too, when the canvas has one). `MousePresses`
+  keeps the two apart, for other hosts.
 - **It works like a frame**: dragging the title row moves the window, a double-click maximizes or restores it, the edges resize
   it, and the close button asks to close as the system's does (a `CloseRequestedEvent` with `InterceptClose`). In full screen
   the frame is not shown. A window narrower than 16 cells has no room for the buttons: the title row still moves it, and the
