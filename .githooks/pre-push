@@ -10,7 +10,12 @@ forbidden_paths='(^|/)(bin|obj|\.vs|\.vscode|\.idea|TestResults|artifacts)/|(^|/
 
 # (bytes, not characters: a line with a byte that is no character is searched too)
 export LC_ALL=C
+export GIT_NO_REPLACE_OBJECTS=1
+unset GREP_OPTIONS
+# (no name of a file or a remote taken as a pattern)
+set -f
 zero=0000000000000000000000000000000000000000
+remote=$1
 status=0
 
 # A git command that fails must stop the push: its output would be empty, as if nothing were wrong
@@ -18,17 +23,39 @@ checked() {
     "$@" || { echo "pre-push: $1 $2 failed, so nothing is pushed" >&2; kill -TERM $$; exit 1; }
 }
 
+# git log whatever the settings of git are: those for colors, text filters, merges, the first commit and directories
+# would leave lines out of the search, or change them
+log() {
+    checked git -c core.quotePath=false -c log.showRoot=true -c log.showSignature=false log --no-color --no-textconv \
+        --no-ext-diff --no-renames --no-relative --no-notes --diff-merges=separate "$@"
+}
+
+# The name of the user of this computer, as a pattern
+user="${USERNAME:-$USER}"
+[ -n "$user" ] || user=$(id -un)
+[ -n "$user" ] || { echo "pre-push: the name of the user is not known, so nothing is pushed" >&2; exit 1; }
+user=$(printf '%s\n' "$user" | sed 's/[][\\.*^$()+?{}|]/\\&/g')
+
+# The private email addresses: that of the global git settings, and those kept in this clone only
+# (git config --add hooks.private name@example.org)
+private=$(git config --global user.email; git config --get-all hooks.private)
+private=$(printf '%s\n' "$private" | grep -a . | grep -avxF "$allowed_email")
+
 while read -r local_ref local_sha remote_ref remote_sha; do
     case "$local_sha" in *[!0]*) ;; *) continue ;; esac   # a branch deletion pushes nothing
 
-    # A new branch, or a commit of the remote that is not in this clone: everything not on the remote yet
-    if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-        range="$local_sha --not --remotes"
-    else
+    # A new branch, or a commit of the remote that is not in this clone: everything not on this remote yet (what is on
+    # another remote is not published here). A remote given as an address has no branches known here: everything
+    if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
         range="$remote_sha..$local_sha"
+    else
+        case "$remote" in
+            *[!A-Za-z0-9._-]* | '') range="$local_sha" ;;
+            *) range="$local_sha --not --remotes=$remote" ;;
+        esac
     fi
 
-    bad_emails=$(checked git log --format='%h %ae %ce' $range | awk -v ok="$allowed_email" '$2 != ok || $3 != ok')
+    bad_emails=$(log --format='%h%x09%ae%x09%ce' $range | awk -F '\t' -v ok="$allowed_email" '$2 != ok || $3 != ok')
     if [ -n "$bad_emails" ]; then
         echo "pre-push: these commits carry another email than $allowed_email:" >&2
         echo "$bad_emails" | sed 's/^/  /' >&2
@@ -36,47 +63,47 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         status=1
     fi
 
-    # (a file renamed is a file added; a name with other letters than ASCII as it is, not in quotes)
-    bad_files=$(checked git -c core.quotePath=false log -m --no-renames --format= --name-only --diff-filter=AMT $range |
-        sort -u | grep -aiE "$forbidden_paths")
+    # (a file renamed is a file added; -z: a name as it is, not in quotes)
+    files=$(log --format= --name-only -z --diff-filter=AMT $range | tr '\000' '\n')
+    bad_files=$(printf '%s\n' "$files" | sort -u | grep -aiE "$forbidden_paths")
     if [ -n "$bad_files" ]; then
         echo "pre-push: these files must not be pushed:" >&2
         echo "$bad_files" | sed 's/^/  /' >&2
         status=1
     fi
 
-    # An annotated tag: its tagger and its message
-    tag=""
-    if [ "$(git cat-file -t "$local_sha" 2>/dev/null)" = tag ]; then
-        tag=$(checked git cat-file tag "$local_sha")
+    # An annotated tag, and the tags it is a tag of: the tagger and the message of each
+    tags=""
+    object=$local_sha
+    while [ "$(checked git cat-file -t "$object")" = tag ]; do
+        tag=$(checked git cat-file tag "$object")
         if printf '%s\n' "$tag" | grep -a '^tagger ' | head -1 | grep -avqF "<$allowed_email>"; then
             echo "pre-push: the tag $local_ref carries another email than $allowed_email" >&2
             status=1
         fi
-    fi
+        tags="$tags
+$tag"
+        object=$(printf '%s\n' "$tag" | sed -n '1s/^object //p')
+    done
 
-    # The lines added, the commit messages and the message of a tag, with \ made / so a path of Windows and of Linux are
-    # looked for alike. The hook itself is left out: it contains the patterns. The name of the user of this computer (in
-    # a path of the home folder) and the email of the global git settings are taken from this computer when the hook
-    # runs, so they are written nowhere. (Made-up paths, as /home/anna and C:\Users\nobody, are not of this computer.)
-    added=$({ checked git log -m -p --text --format='%h' $range -- . ':(exclude).githooks' | grep -a '^+'
-        checked git log --format='%B' $range
-        printf '%s\n' "$tag"; } | tr '\134\000' '/\n')
-    secrets=$(printf '%s\n' "$added" | grep -anE 'ghp_[A-Za-z0-9]|gho_[A-Za-z0-9]|github_pat_[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|AccountKey=')
-    name="${USERNAME:-$USER}"
-    if [ -n "$name" ]; then
-        secrets="$secrets
-$(printf '%s\n' "$added" | grep -aniE "(users|home)/+$name([^A-Za-z0-9_-]|\$)")"
-    fi
-    private=$(git config --global user.email)
-    if [ -n "$private" ] && [ "$private" != "$allowed_email" ]; then
-        secrets="$secrets
-$(printf '%s\n' "$added" | grep -aniF -e "$private")"
-    fi
+    # The lines added, the names of the files, the messages and names of the commits, and the tags, with \ made / so a
+    # path of Windows and of Linux are looked for alike, and once more without the NULs, for a file in UTF-16. The hook
+    # itself is left out: it contains the patterns. The name of the user and the private addresses are taken from this
+    # computer when the hook runs, so they are written nowhere. (Made-up paths, as /home/anna and C:\Users\nobody, are
+    # not of this computer.)
+    published() {
+        log -p --text --format='%h' $range -- . ':(exclude,top).githooks/pre-push' | grep -a '^+'
+        log --format='%an %cn%n%B' $range
+        printf '%s\n%s\n' "$files" "$tags"
+    }
+    added=$(published | tr '\134\000' '/\n'; published | tr '\134' '/' | tr -d '\000')
+    secrets=$(printf '%s\n' "$added" | grep -anE 'gh[pousr]_[A-Za-z0-9]|github_pat_[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|AccountKey='
+        printf '%s\n' "$added" | grep -aniE "(users|home)/+$user([^A-Za-z0-9_-]|\$)"
+        [ -z "$private" ] || printf '%s\n' "$added" | grep -aniF -e "$private")
     # (cut: a line of a binary file can be long)
-    secrets=$(printf '%s\n' "$secrets" | grep -a . | cut -c1-200 | head -5)
+    secrets=$(printf '%s\n' "$secrets" | grep -a . | cut -c1-200 | sort -u | head -5)
     if [ -n "$secrets" ]; then
-        echo "pre-push: these added lines or messages look like secrets or paths of this computer:" >&2
+        echo "pre-push: these added lines, names or messages look like secrets or paths of this computer:" >&2
         echo "$secrets" | sed 's/^/  /' >&2
         status=1
     fi
