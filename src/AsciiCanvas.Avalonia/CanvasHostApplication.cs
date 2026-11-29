@@ -75,11 +75,12 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 view.InvalidateVisual();
             });
             canvas.Frame = options.CellFrame;
-            canvas.FrameChanged += frame => Dispatcher.UIThread.Post(() =>
+            canvas.FrameChanged += _ => Dispatcher.UIThread.Post(() =>
             {
                 // (a frame of cells: the window keeps its size, and the grid gets the cells inside the frame)
                 window.SizeToContent = SizeToContent.Manual;
-                window.WindowDecorations = Decorations(frame);
+                // (the frame it is now: a later change may have come before this one is applied)
+                window.WindowDecorations = Decorations(canvas.Frame);
                 view.RefreshFrame();
             });
             canvas.Icon = options.Icon;
@@ -124,7 +125,7 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 if (e.Property == Window.WindowStateProperty)
                 {
                     canvas.ReportWindowState(FromWindowState(window.WindowState));
-                    // (a frame of cells is not shown in full screen, and its maximize button follows the state)
+                    // (a frame of cells is not shown in full screen)
                     view.RefreshFrame();
                 }
             };

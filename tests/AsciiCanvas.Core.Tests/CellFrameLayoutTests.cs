@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace AsciiCanvas.Tests;
 
 public class CellFrameLayoutTests
@@ -52,6 +54,53 @@ public class CellFrameLayoutTests
 
         Assert.Contains("…", RowText(window, 0), StringComparison.Ordinal);
         Assert.EndsWith(" ─ □ × ─┐", RowText(window, 0), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("日本語の長い題名がここにあります")]
+    [InlineData("日本語")]
+    [InlineData("👍👍👍👍👍👍👍👍👍👍")]
+    [InlineData("café is a title that is too long")]
+    [InlineData("a\u001b[31mb\nc")]
+    public void Draw_AnyTitle_LeavesTheButtonsAndHasNoHoles(string title)
+    {
+        for (var columns = 16; columns < 40; columns++)
+        {
+            foreach (var style in Enum.GetValues<CellFrameStyle>())
+            {
+                var window = new CellGrid(columns, 3);
+
+                CellFrameLayout.Draw(window, new CellFrame { Style = style }, title);
+
+                // The cells of the buttons, whatever is before them
+                Assert.Equal(new Rune('─'), window[columns - 8, 0].Rune);
+                Assert.Equal(new Rune('□'), window[columns - 6, 0].Rune);
+                Assert.Equal(new Rune('×'), window[columns - 4, 0].Rune);
+                Assert.Equal(new Rune(' '), window[columns - 9, 0].Rune);
+                Assert.NotEqual(CellWidth.WideLead, window[columns - 10, 0].Width);
+            }
+        }
+    }
+
+    [Fact]
+    public void Draw_ATitleWithCombiningMarks_IsMeasuredInCells()
+    {
+        var window = new CellGrid(30, 3);
+
+        CellFrameLayout.Draw(window, new CellFrame(), "café");
+
+        // (a mark has no cell: no gap after the title but the blank)
+        Assert.StartsWith("┌─ cafe ──", RowText(window, 0), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Draw_AWideTitleTooLong_EndsWithTheEllipsis()
+    {
+        var window = new CellGrid(24, 3);
+
+        CellFrameLayout.Draw(window, new CellFrame(), "日本語の長い題名がここに");
+
+        Assert.Contains("…", RowText(window, 0), StringComparison.Ordinal);
     }
 
     [Fact]

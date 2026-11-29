@@ -78,16 +78,17 @@ public static class CellFrameLayout
         var room = titleEnd - titleStart - (bar ? 0 : 2);
         if (room > 0 && title.Length > 0)
         {
-            var text = title.Length > room ? title[..Math.Max(0, room - 1)] + "…" : title;
+            var text = Cut(title, room);
             var x = titleStart;
             if (!bar)
             {
                 window.Put(x++, 0, new Rune(' '), line);
             }
 
-            foreach (var rune in text.EnumerateRunes())
+            foreach (var rune in text)
             {
-                x += Math.Max(1, window.Put(x, 0, rune, frame.TitleStyle));
+                window.Put(x, 0, rune, frame.TitleStyle);
+                x += CharWidth.Of(rune);
             }
 
             if (!bar)
@@ -118,6 +119,21 @@ public static class CellFrameLayout
             window.Put(0, rows - 1, new Rune('└'), line);
             window.Put(columns - 1, rows - 1, new Rune('┘'), line);
         }
+    }
+
+    // The characters of the title that have cells (no control characters or combining marks), cut to the room with "…"
+    private static List<Rune> Cut(string title, int room)
+    {
+        List<Rune> runes = [.. title.EnumerateRunes().Where(rune => CharWidth.Of(rune) > 0)];
+        if (runes.Sum(CharWidth.Of) <= room)
+        {
+            return runes;
+        }
+
+        var used = 0;
+        List<Rune> cut = [.. runes.TakeWhile(rune => (used += CharWidth.Of(rune)) <= room - 1)];
+        cut.Add(new Rune('…'));
+        return cut;
     }
 
     /// <summary>The part of the frame at a cell of the whole window: a button, the title row, or nothing.</summary>

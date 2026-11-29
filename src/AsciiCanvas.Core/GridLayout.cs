@@ -7,6 +7,9 @@ namespace AsciiCanvas;
 /// <param name="OffsetY">The distance from the top of the area to the grid.</param>
 public readonly record struct GridLayout(double CellWidth, double CellHeight, double OffsetX, double OffsetY)
 {
+    // A part of a cell, far less than a pixel
+    private const double CountTolerance = 1e-6;
+
     /// <summary>
     /// Scales a fixed <paramref name="columns"/> x <paramref name="rows"/> grid to fit the area.
     /// With <paramref name="preserveAspect"/> cells keep <paramref name="cellAspect"/> and the grid is centered;
@@ -51,7 +54,9 @@ public readonly record struct GridLayout(double CellWidth, double CellHeight, do
             return (1, 1);
         }
 
-        return (Math.Max(1, (int)Math.Floor(width / cellWidth)), Math.Max(1, (int)Math.Floor(height / cellHeight)));
+        // (a little more, so a window as large as its cells does not lose one to the rounding of the division)
+        return (Math.Max(1, (int)Math.Floor((width / cellWidth) + CountTolerance)),
+            Math.Max(1, (int)Math.Floor((height / cellHeight) + CountTolerance)));
     }
 
     /// <summary>Converts a pixel position to a cell, clamped to the grid.</summary>

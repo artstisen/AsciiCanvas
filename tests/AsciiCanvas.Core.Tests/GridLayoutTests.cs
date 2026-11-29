@@ -3,6 +3,12 @@ namespace AsciiCanvas.Tests;
 public class GridLayoutTests
 {
     [Fact]
+    public void CountFor_LosesNoCellToARoundingOfTheSizes()
+    {
+        Assert.Equal((100, 30), GridLayout.CountFor((8.8 * 100) - 1e-9, (17.6 * 30) - 1e-9, 8.8, 17.6));
+    }
+
+    [Fact]
     public void Fit_PreserveAspect_CentersGrid()
     {
         var square = GridLayout.Fit(200, 200, 10, 5, 0.5, preserveAspect: true);

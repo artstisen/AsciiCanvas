@@ -15,6 +15,7 @@ public sealed class CanvasView : Control
 {
     // The thickness in pixels of the band along each window edge that resizes a window without a frame.
     private const double ResizeGrip = 6;
+    private const double ButtonResizeGrip = 2;
 
     // Rows of scrollback per wheel notch, the usual system default.
     private const int WheelScrollbackLines = 3;
@@ -84,6 +85,12 @@ public sealed class CanvasView : Control
 
     // The part of a scrollback row that wheel movement has not scrolled yet.
     private double _wheelScrollRows;
+
+    // A button pressed in the grid is held: moves and the release go to the program, also over the frame
+    private bool _gridPress;
+
+    // A button pressed on the frame or a drag region is held: its moves and its release are not the program's
+    private bool _windowPress;
     private ResizeEdge _cursorEdge;
 
     static CanvasView()
@@ -203,7 +210,10 @@ public sealed class CanvasView : Control
 
     private (double Advance, double Height) FontMetrics => _fontMetrics ??= MeasureFont();
 
-    /// <summary>Gets the size needed to show a grid of the given dimensions at <see cref="FontSize"/>.</summary>
+    /// <summary>
+    /// Gets the size needed to show a grid of the given dimensions at <see cref="FontSize"/>, with the frame of cells around it
+    /// when there is one (<see cref="CellCanvas.Frame"/>).
+    /// </summary>
     /// <param name="columns">The number of columns.</param>
     /// <param name="rows">The number of rows.</param>
     public Size MeasureGrid(int columns, int rows)
@@ -411,6 +421,7 @@ public sealed class CanvasView : Control
         var point = e.GetCurrentPoint(this);
         if (point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed && TryStartWindowAction(e, point.Position))
         {
+            _windowPress = true;
             e.Handled = true;
             return;
         }
@@ -421,6 +432,15 @@ public sealed class CanvasView : Control
             return;
         }
 
+        // (the frame is not the program's: no press there reaches it, nor its release)
+        if (!_gridPress && FramePartAt(point.Position) is not null)
+        {
+            _windowPress = true;
+            e.Handled = true;
+            return;
+        }
+
+        (_gridPress, _windowPress) = (true, false);
         e.Pointer.Capture(this);
         PostMouse(point.Position, button, MouseAction.Press, 0, e.KeyModifiers);
         e.Handled = true;
@@ -437,6 +457,17 @@ public sealed class CanvasView : Control
             return;
         }
 
+        var properties = point.Properties;
+        var last = !properties.IsLeftButtonPressed && !properties.IsMiddleButtonPressed && !properties.IsRightButtonPressed;
+        if (_windowPress)
+        {
+            _windowPress = !last;
+            e.Handled = true;
+            return;
+        }
+
+        // (the last button released ends what began in the grid)
+        _gridPress &= !last;
         e.Pointer.Capture(null);
         PostMouse(point.Position, button, MouseAction.Release, 0, e.KeyModifiers);
         e.Handled = true;
@@ -448,6 +479,12 @@ public sealed class CanvasView : Control
         base.OnPointerMoved(e);
         var point = e.GetCurrentPoint(this);
         UpdateCursor(e);
+        // (over the frame the program gets no moves, unless they go on from a press in the grid)
+        if (!_gridPress && (_windowPress || FramePartAt(point.Position) is not null))
+        {
+            return;
+        }
+
         var cell = CellAt(point.Position);
         if (cell == _lastMouseCell)
         {
@@ -478,6 +515,12 @@ public sealed class CanvasView : Control
             return;
         }
 
+        if (FramePartAt(e.GetPosition(this)) is not null)
+        {
+            e.Handled = true;
+            return;
+        }
+
         var notches = (int)Math.Round(e.Delta.Y);
         if (notches == 0 && e.Delta.Y != 0)
         {
@@ -495,15 +538,17 @@ public sealed class CanvasView : Control
     private Window? FramelessWindow =>
         TopLevel.GetTopLevel(this) is Window { WindowDecorations: not WindowDecorations.Full } window ? window : null;
 
-    private static ResizeEdge EdgeAt(Window window, PointerEventArgs e)
+    private ResizeEdge EdgeAt(Window window, PointerEventArgs e)
     {
         if (window.WindowState != WindowState.Normal || !window.CanResize)
         {
             return ResizeEdge.None;
         }
 
+        // (a button of the frame is pressed almost to the edge of the window)
+        var button = FramePartAt(e.GetPosition(this)) is CellFramePart.Minimize or CellFramePart.Maximize or CellFramePart.Close;
         var position = e.GetPosition(window);
-        return ResizeEdges.At(position.X, position.Y, window.Bounds.Width, window.Bounds.Height, ResizeGrip);
+        return ResizeEdges.At(position.X, position.Y, window.Bounds.Width, window.Bounds.Height, button ? ButtonResizeGrip : ResizeGrip);
     }
 
     private bool TryStartWindowAction(PointerPressedEventArgs e, Point position)
@@ -563,7 +608,8 @@ public sealed class CanvasView : Control
         return true;
     }
 
-    // The part of the frame of cells at a point, or null when the point is in the program's grid (or there is no frame)
+    // The part of the frame of cells at a point, or null when the point is in the program's grid (or there is no frame). The
+    // pixels that are left over beside and below a box belong to it; the other frames are a row at the top
     private CellFramePart? FramePartAt(Point position)
     {
         if (ShownFrame is not { } frame)
@@ -582,7 +628,7 @@ public sealed class CanvasView : Control
         var row = (int)Math.Floor((position.Y - layout.OffsetY) / layout.CellHeight) + top;
         var windowColumns = Canvas.Columns + left + right;
         var inGrid = column >= left && column < left + Canvas.Columns && row >= top && row < top + Canvas.Rows;
-        if (inGrid || row >= Canvas.Rows + top + bottom)
+        if (inGrid || (frame.Style != CellFrameStyle.Box && row >= top))
         {
             return null;
         }
@@ -711,19 +757,31 @@ public sealed class CanvasView : Control
         {
             if (y < top || y >= top + rows)
             {
+                FillBackgrounds(renderer, palette, _frameCells.Row(y), y, []);
                 renderer.DrawRow(_frameCells.Row(y), y);
                 continue;
             }
 
             for (var x = 0; x < left; x++)
             {
-                renderer.DrawForeground(_frameCells[x, y], x, y, invert: false);
+                DrawSide(x, y);
             }
 
             for (var x = left + columns; x < windowColumns; x++)
             {
-                renderer.DrawForeground(_frameCells[x, y], x, y, invert: false);
+                DrawSide(x, y);
             }
+        }
+
+        void DrawSide(int x, int y)
+        {
+            RenderResources.ResolveColors(palette, _frameCells[x, y].Style, out _, out var background);
+            if (background != palette.DefaultBackground)
+            {
+                renderer.FillCells(background, x, y, 1);
+            }
+
+            renderer.DrawForeground(_frameCells[x, y], x, y, invert: false);
         }
     }
 

@@ -240,6 +240,7 @@ new CanvasAppOptions
     Icon = File.ReadAllBytes("app.ico"),     // optional; PNG or ICO bytes; change it later with canvas.Icon
     UseExecutableIcon = false,               // true: show the exe's icon (Windows) instead of the AsciiCanvas icon
     Frame = CanvasFrame.System,              // CanvasFrame.None: no title bar or border; the program draws its own
+    CellFrame = null,                        // new CellFrame(): a frame drawn in cells by the host
     Columns = 100, Rows = 30,
     Sizing = CanvasSizing.FillWithCells,
     FontSize = 16,
@@ -357,10 +358,17 @@ canvas.Frame = null;                                // the frame of the operatin
 ```
 
 - **The grid stays the program's**: the frame is drawn outside it, so scrolling, the scrollback, the pinned rows and the
-  terminals work as without it. The window keeps its size, and the grid gets the cells inside the frame (a `ResizeEvent`).
+  terminals work as without it. The window keeps its size, and with `FillWithCells` the grid gets the cells inside the frame (a
+  `ResizeEvent`); with `ScaleToFit` the grid keeps its size and the cells are scaled. Mouse events on the frame do not reach the
+  program, unless a drag began in the grid.
 - **It works like a frame**: dragging the title row moves the window, a double-click maximizes or restores it, the edges resize
   it, and the close button asks to close as the system's does (a `CloseRequestedEvent` with `InterceptClose`). In full screen
-  the frame is not shown.
+  the frame is not shown. A window narrower than 16 cells has no room for the buttons: the title row still moves it, and the
+  system's shortcut (Alt+F4) closes it.
+- **In a window of your own** (a `CanvasView` you host): the view draws the frame, but the decorations of the window are yours.
+  Handle `canvas.FrameChanged` on the UI thread: set `window.WindowDecorations` to `None` when there is a frame (and back to `Full`
+  when there is none), then call `view.RefreshFrame()`. The buttons and edges work only in a window without its own decorations.
+- **Tested on Windows only**, as windows without a frame are (below).
 - **It can change at any time**, and `CanvasAppOptions.CellFrame` opens the window with it. `CellFrameLayout` holds the pure
   geometry (the insets, the cells drawn, the part at a cell), for tests and other hosts.
 
