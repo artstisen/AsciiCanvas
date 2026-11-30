@@ -29,7 +29,7 @@ public sealed class GridSnapTests
             size = Change(size, 11, 23);
             Assert.Equal((990.5, 598.5), size);
             size = Change(size, 10, 20);
-            Assert.Equal((1000, 600), size);
+            Assert.Equal((1000.5, 600.5), size);
         }
     }
 
@@ -43,7 +43,7 @@ public sealed class GridSnapTests
             size = Change(size, 11, 23, 16, 39);
             Assert.Equal((1012.5, 621.5), size);
             size = Change(size, 10, 20, -16, -39);
-            Assert.Equal((1000, 600), size);
+            Assert.Equal((1000.5, 600.5), size);
         }
     }
 
@@ -72,7 +72,7 @@ public sealed class GridSnapTests
         Change((1000, 600), 11, 23);
         _snap.Begin(990, 599.2);
 
-        Assert.Equal((1000, 600), _snap.End(990, 599.2, 10, 20));
+        Assert.Equal((1000.5, 600.5), _snap.End(990, 599.2, 10, 20));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class GridSnapTests
         _snap.Begin(1920, 1040);
         _snap.Cancel();
 
-        Assert.Equal((1000, 600), Change(size, 10, 20));
+        Assert.Equal((1000.5, 600.5), Change(size, 10, 20));
     }
 
     [Fact]
@@ -114,6 +114,78 @@ public sealed class GridSnapTests
         _snap.Begin(width, height);
 
         Assert.Null(_snap.End(width, height, cellWidth, cellHeight));
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 600, 10, 20)]
+    [InlineData(1000, double.PositiveInfinity, 10, 20)]
+    [InlineData(1000, 600, double.NaN, 20)]
+    [InlineData(1000, 600, 10, double.PositiveInfinity)]
+    public void End_WithoutFiniteSizes_LeavesTheSize(double width, double height, double cellWidth, double cellHeight)
+    {
+        _snap.Begin(width, height);
+
+        Assert.Null(_snap.End(width, height, cellWidth, cellHeight));
+    }
+
+    [Fact]
+    public void End_WithLessThanAPixelMissingForTheLastColumn_GivesTheSizeOfAllTheCells()
+    {
+        Change((1000, 600), 11, 23);
+        _snap.Begin(990, 598);
+
+        // (the size remembered has room for 100 columns and 30 rows: 999.2 would show 99)
+        Assert.Equal((1000.5, 600.5), _snap.End(990, 598, 10, 20));
+        _snap.Begin(999.2, 599.2);
+        Assert.Equal((1000.5, 600.5), _snap.End(999.2, 599.2, 10, 20));
+    }
+
+    // A window gets whole pixels of the screen: at the scales of screens, changes of the font leave no part of a cell, and
+    // the window does not get smaller with them
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(1.75)]
+    [InlineData(2)]
+    [InlineData(2.25)]
+    public void End_AtTheScalesOfScreens_LeavesNoPartOfACell(double scale)
+    {
+        var random = new Random(1);
+        double Pixels(double size) => Math.Floor(size * scale) / scale;
+        double Cell(double size) => Math.Ceiling(size * scale) / scale;
+        for (var window = 0; window < 500; window++)
+        {
+            var snap = new GridSnap();
+            var start = (Width: Pixels(600 + (random.NextDouble() * 1000)), Height: Pixels(400 + (random.NextDouble() * 600)));
+            var size = start;
+            for (var change = 0; change < 20; change++)
+            {
+                var (cellWidth, cellHeight) = (Cell(6 + (random.NextDouble() * 18)), Cell(12 + (random.NextDouble() * 30)));
+                snap.Begin(size.Width, size.Height);
+                if (snap.End(size.Width, size.Height, cellWidth, cellHeight) is { } target)
+                {
+                    size = (Pixels(target.Width), Pixels(target.Height));
+                }
+
+                var (columns, rows) = GridLayout.CountFor(size.Width, size.Height, cellWidth, cellHeight);
+                Assert.InRange(size.Width - (columns * cellWidth), -0.01, 2.01);
+                Assert.InRange(size.Height - (rows * cellHeight), -0.01, 2.01);
+                Assert.InRange(size.Width, start.Width - cellWidth - 2, start.Width + 2);
+                Assert.InRange(size.Height, start.Height - cellHeight - 2, start.Height + 2);
+            }
+        }
+    }
+
+    [Fact]
+    public void AFrame_OfOtherColorsAlone_TakesTheSameRoom()
+    {
+        var box = new CellFrame();
+
+        Assert.True(CellFrame.TakesSameRoom(box, box with { LineStyle = new CellStyle(CellColor.Red) }));
+        Assert.True(CellFrame.TakesSameRoom(null, null));
+        Assert.False(CellFrame.TakesSameRoom(box, null));
+        Assert.False(CellFrame.TakesSameRoom(box, box with { Style = CellFrameStyle.Line }));
     }
 
     // A change of the cells (and of what the frame takes), and the size of the window after it

@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -89,13 +90,21 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
             }
 
             canvas.Frame = options.CellFrame;
+            var applied = options.CellFrame;
             canvas.FrameChanged += _ => Dispatcher.UIThread.Post(() =>
             {
-                SnapAfterChange();
-                // (a frame of cells: the window keeps its size, and the grid gets the cells inside the frame)
-                window.SizeToContent = SizeToContent.Manual;
                 // (the frame it is now: a later change may have come before this one is applied)
-                window.WindowDecorations = Decorations(canvas.Frame);
+                var frame = canvas.Frame;
+                // (other colors alone: the frame takes the same room, and the window is left as it is)
+                if (!CellFrame.TakesSameRoom(applied, frame))
+                {
+                    SnapAfterChange();
+                    // (a frame of cells: the window keeps its size, and the grid gets the cells inside the frame)
+                    window.SizeToContent = SizeToContent.Manual;
+                    window.WindowDecorations = Decorations(frame);
+                }
+
+                applied = frame;
                 view.RefreshFrame();
             });
             canvas.Palette = options.Palette;
@@ -106,7 +115,7 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 var palette = canvas.Palette;
                 view.Palette = palette;
                 window.Background = BackgroundOf(palette);
-            });
+            }, DispatcherPriority.Render);
             canvas.Icon = options.Icon;
             canvas.IconChanged += () => Dispatcher.UIThread.Post(() => ApplyIcon(window, canvas.Icon));
             canvas.GridSizeRequested += (columns, rows) => Dispatcher.UIThread.Post(() =>
@@ -122,8 +131,8 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
 
                 var size = view.MeasureGrid(columns, rows);
                 window.SizeToContent = SizeToContent.Manual;
-                window.Width = size.Width + 0.5;
-                window.Height = size.Height + 0.5;
+                window.Width = size.Width + GridSnap.Slack;
+                window.Height = size.Height + GridSnap.Slack;
             });
             canvas.FontSize = options.FontSize;
             canvas.FontNameChanged += name => Dispatcher.UIThread.Post(() =>
@@ -206,10 +215,11 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
     private static SolidColorBrush BackgroundOf(ColorPalette palette) =>
         new(Color.FromUInt32(0xFF000000 | palette.DefaultBackground));
 
-    // The window made as large as its whole cells. Not maximized or in full screen, where it fills the screen
+    // The window made as large as its whole cells. Not maximized or in full screen, where it fills the screen, nor when the
+    // system has placed it in a part of the screen: it would be taken out of its place there
     private static void SnapToCells(Window window, CanvasView view, GridSnap snap)
     {
-        if (window.WindowState != WindowState.Normal || view.Sizing != CanvasSizing.FillWithCells)
+        if (window.WindowState != WindowState.Normal || view.Sizing != CanvasSizing.FillWithCells || IsArranged(window))
         {
             snap.Cancel();
             return;
@@ -225,6 +235,32 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
             window.Height = target.Height;
         }
     }
+
+    // A window placed in a half or a quarter of the screen (Windows tells). On other systems, which do not tell: one as high
+    // as the screen
+    private static bool IsArranged(Window window)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                return window.TryGetPlatformHandle() is { } handle && IsWindowArranged(handle.Handle);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // (a Windows older than the function: Windows 10 1903)
+                return false;
+            }
+        }
+
+        return window.Screens.ScreenFromWindow(window) is { } screen &&
+               (window.FrameSize ?? window.ClientSize).Height * screen.Scaling >= screen.WorkingArea.Height - 2;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowArranged(IntPtr window);
 
     // The frame of the operating system, unless the program draws its own (CanvasFrame.None) or a frame of cells is drawn
     private WindowDecorations Decorations(CellFrame? frame) =>

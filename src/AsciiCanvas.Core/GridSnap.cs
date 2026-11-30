@@ -10,8 +10,11 @@ public sealed class GridSnap
     // A window can get a size a little other than the one asked for (pixels of the screen)
     private const double SameSize = 1.5;
 
-    // A little more than the cells, so the cells counted from the window are not one fewer by a rounding of the sizes
-    private const double Slack = 0.5;
+    /// <summary>
+    /// What a window is larger than its cells, in pixels, so the cells counted from the window are not one fewer by a rounding
+    /// of the sizes.
+    /// </summary>
+    public const double Slack = 0.5;
 
     private (double Width, double Height)? _base;
     private (double Width, double Height)? _snapped;
@@ -46,14 +49,15 @@ public sealed class GridSnap
         }
 
         _before = null;
-        if (width < cellWidth || height < cellHeight || cellWidth <= 0 || cellHeight <= 0)
+        if (!double.IsFinite(width) || !double.IsFinite(height) || !double.IsFinite(cellWidth) || !double.IsFinite(cellHeight) ||
+            width < cellWidth || height < cellHeight || cellWidth <= 0 || cellHeight <= 0)
         {
             return null;
         }
 
         // (as it was left: measured from the size before it was made smaller, with what a frame has added or taken now)
         var from = _snapped is { } snapped && _base is { } kept && IsSame(before, snapped)
-            ? (Width: kept.Width + width - before.Width, Height: kept.Height + height - before.Height)
+            ? (Width: kept.Width + (width - before.Width), Height: kept.Height + (height - before.Height))
             : (Width: width, Height: height);
         if (from.Width < cellWidth || from.Height < cellHeight)
         {
@@ -61,10 +65,14 @@ public sealed class GridSnap
         }
 
         var (columns, rows) = GridLayout.CountFor(from.Width, from.Height, cellWidth, cellHeight);
-        var target = (Width: Math.Min(from.Width, (columns * cellWidth) + Slack), Height: Math.Min(from.Height, (rows * cellHeight) + Slack));
+        var target = (Width: (columns * cellWidth) + Slack, Height: (rows * cellHeight) + Slack);
         _base = from;
         _snapped = target;
-        return IsSame(target, (width, height)) ? null : target;
+
+        // (nearly the size it has is enough only when all the cells are in it: less than a pixel can be the last column)
+        return IsSame(target, (width, height)) && GridLayout.CountFor(width, height, cellWidth, cellHeight) == (columns, rows)
+            ? null
+            : target;
     }
 
     /// <summary>Gives up a change that <see cref="Begin"/> told of (the window is maximized or in full screen): its size is not changed.</summary>

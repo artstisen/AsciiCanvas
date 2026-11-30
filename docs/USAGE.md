@@ -262,8 +262,10 @@ new CanvasAppOptions
   size (from maximized or full screen, it is made normal first); the canvas gets the size from the host with a `ResizeEvent`.
   `CanvasAppOptions.Columns` and `Rows` are the size at start-up. Without a host the canvas is resized at once.
 - **Snap to cells**: with `CanvasAppOptions.SnapToCells` and `CanvasSizing.FillWithCells`, the window gets a little smaller after
-  a change of font, font size or frame, so whole cells fill it. Changes back and forth come back to the same size. A window
-  resized by hand, maximized or in full screen is left as it is.
+  a change of font, font size or frame, so whole cells fill it. Changes back and forth come back to the same size. A resize by
+  hand is not followed by a snap, and neither is a frame with other colors alone. A window that is maximized, in full screen, or
+  placed in a half or a quarter of the screen by the system is left as it is (on Linux and macOS: a window as high as the
+  screen). On a screen with another scale, the window snaps at the next change.
 - **Font**: `canvas.FontName = "JetBrains Mono";` switches to the other embedded font at any time (`"Cascadia Mono"` back; empty:
   the font of the options; another name is ignored). `CanvasFonts.FromName(name)` gives the font of a name. The window keeps its
   size, as with the font size.
@@ -582,6 +584,8 @@ Things to know when hosting the control yourself:
 - Mark `Main` with `[STAThread]` on Windows, because the clipboard needs a single-threaded apartment. `CanvasApp.Run` does that for you.
 - `canvas.Title` and `InterceptClose` are handled by the window `CanvasApp` creates. In your own window, subscribe to
   `canvas.TitleChanged` and `Window.Closing` yourself if you want the same behavior.
+- So are `canvas.Palette`, `FontSize` and `FontName`, `RequestGridSize` and `SnapToCells`: subscribe to `canvas.PaletteChanged`,
+  `FontSizeChanged`, `FontNameChanged` and `GridSizeRequested`, and set `view.Palette` (`FontSize`, `FontFamily`) on the UI thread.
 - Your Avalonia version must be compatible with the one `AsciiCanvas.Avalonia` is built against (Avalonia 12).
 - The control only draws when the program calls `Present()`, so an idle canvas costs nothing.
 

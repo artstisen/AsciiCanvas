@@ -16,4 +16,9 @@ public sealed record CellFrame
 
     /// <summary>The style of the title. Bright green by default.</summary>
     public CellStyle TitleStyle { get; init; } = new(CellColor.BrightGreen);
+
+    /// <summary>Tells if two frames (null: the frame of the operating system) take the same room, and differ at most in their styles.</summary>
+    /// <param name="one">A frame.</param>
+    /// <param name="other">Another frame.</param>
+    public static bool TakesSameRoom(CellFrame? one, CellFrame? other) => one?.Style == other?.Style;
 }

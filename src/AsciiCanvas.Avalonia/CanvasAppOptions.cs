@@ -69,7 +69,8 @@ public sealed class CanvasAppOptions
     /// <summary>
     /// After a change of the font, the font size or the frame, makes the window a little smaller, so whole cells fill it and no
     /// part of a cell is left at the right and the bottom. Only with <see cref="CanvasSizing.FillWithCells"/>, and not in a
-    /// maximized window or in full screen. A window resized by hand keeps the size it is given.
+    /// window that is maximized, in full screen, or placed in a part of the screen by the system. A resize by hand is not followed
+    /// by a snap.
     /// </summary>
     public bool SnapToCells { get; init; }
 
