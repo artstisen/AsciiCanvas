@@ -99,12 +99,12 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 if (!CellFrame.TakesSameRoom(applied, frame))
                 {
                     SnapAfterChange();
-                    // (a frame of cells: the window keeps its size, and the grid gets the cells inside the frame)
-                    window.SizeToContent = SizeToContent.Manual;
                     window.WindowDecorations = Decorations(frame);
                 }
 
                 applied = frame;
+                // (a frame of cells: the window keeps its size, and the grid gets the cells inside the frame)
+                window.SizeToContent = SizeToContent.Manual;
                 view.RefreshFrame();
             });
             canvas.Palette = options.Palette;
@@ -219,6 +219,12 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
     // system has placed it in a part of the screen: it would be taken out of its place there
     private static void SnapToCells(Window window, CanvasView view, GridSnap snap)
     {
+        // (the window was closed before this was run)
+        if (window.TryGetPlatformHandle() is null)
+        {
+            return;
+        }
+
         if (window.WindowState != WindowState.Normal || view.Sizing != CanvasSizing.FillWithCells || IsArranged(window))
         {
             snap.Cancel();

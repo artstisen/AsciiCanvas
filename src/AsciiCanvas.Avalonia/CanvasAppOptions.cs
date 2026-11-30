@@ -67,8 +67,8 @@ public sealed class CanvasAppOptions
     public bool AllowFullScreenToggle { get; init; }
 
     /// <summary>
-    /// After a change of the font, the font size or the frame, makes the window a little smaller, so whole cells fill it and no
-    /// part of a cell is left at the right and the bottom. Only with <see cref="CanvasSizing.FillWithCells"/>, and not in a
+    /// After a change of the font, the font size or the frame, makes the window as large as its whole cells, so no part
+    /// of a cell is left at the right and the bottom (half a pixel larger at most, or back to the size it had). Only with <see cref="CanvasSizing.FillWithCells"/>, and not in a
     /// window that is maximized, in full screen, or placed in a part of the screen by the system. A resize by hand is not followed
     /// by a snap.
     /// </summary>

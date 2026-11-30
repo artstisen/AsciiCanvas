@@ -261,8 +261,8 @@ new CanvasAppOptions
 - **Grid size**: `canvas.RequestGridSize(120, 40);` makes the window just large enough for 120 columns and 40 rows at the font
   size (from maximized or full screen, it is made normal first); the canvas gets the size from the host with a `ResizeEvent`.
   `CanvasAppOptions.Columns` and `Rows` are the size at start-up. Without a host the canvas is resized at once.
-- **Snap to cells**: with `CanvasAppOptions.SnapToCells` and `CanvasSizing.FillWithCells`, the window gets a little smaller after
-  a change of font, font size or frame, so whole cells fill it. Changes back and forth come back to the same size. A resize by
+- **Snap to cells**: with `CanvasAppOptions.SnapToCells` and `CanvasSizing.FillWithCells`, the window gets as large as its whole cells
+  after a change of font, font size or frame (half a pixel larger at most, or back to the size it had). Changes back and forth come back to the same size. A resize by
   hand is not followed by a snap, and neither is a frame with other colors alone. A window that is maximized, in full screen, or
   placed in a half or a quarter of the screen by the system is left as it is (on Linux and macOS: a window as high as the
   screen). On a screen with another scale, the window snaps at the next change.

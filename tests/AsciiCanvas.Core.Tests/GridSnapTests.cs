@@ -121,6 +121,7 @@ public sealed class GridSnapTests
     [InlineData(1000, double.PositiveInfinity, 10, 20)]
     [InlineData(1000, 600, double.NaN, 20)]
     [InlineData(1000, 600, 10, double.PositiveInfinity)]
+    [InlineData(1000, 600, 10, double.NaN)]
     public void End_WithoutFiniteSizes_LeavesTheSize(double width, double height, double cellWidth, double cellHeight)
     {
         _snap.Begin(width, height);
