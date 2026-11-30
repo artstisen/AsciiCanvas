@@ -156,8 +156,7 @@ public sealed class TextTerminal(CellCanvas canvas)
     public void SetCursorPosition(int column, int row)
     {
         Constrain();
-        _column = Math.Clamp(column, RegionLeft, Canvas.Columns);
-        _row = Math.Clamp(row, RegionTop, RegionBottom - 1);
+        (_column, _row) = InRegion(column, row);
         Finish();
     }
 
@@ -175,7 +174,7 @@ public sealed class TextTerminal(CellCanvas canvas)
         }
 
         _column = RegionLeft;
-        _row = RegionTop;
+        _row = RegionRows.Top;
         Finish();
     }
 
@@ -446,7 +445,7 @@ public sealed class TextTerminal(CellCanvas canvas)
     private void NewLine()
     {
         _column = RegionLeft;
-        if (_row + 1 >= RegionBottom)
+        if (_row + 1 >= RegionRows.Bottom)
         {
             Canvas.Scroll(Region, 0, -1, Pen);
             _scrolls++;
@@ -465,14 +464,38 @@ public sealed class TextTerminal(CellCanvas canvas)
     }
 
     // The first row this terminal writes in, and the row after its last (the margins, with at least one row left).
-    private int RegionTop => Math.Clamp(MarginTop, 0, Canvas.Rows - 1);
+    // Both from one reading of the rows of the canvas: a resize on another thread can come between two readings.
+    private (int Top, int Bottom) RegionRows
+    {
+        get
+        {
+            var rows = Canvas.Rows;
+            var top = Math.Clamp(MarginTop, 0, rows - 1);
+            return (top, Math.Max(top + 1, rows - Math.Max(0, MarginBottom)));
+        }
+    }
 
-    private int RegionBottom => Math.Max(RegionTop + 1, Canvas.Rows - Math.Max(0, MarginBottom));
-
-    private CellRect Region => new(0, RegionTop, Canvas.Columns, RegionBottom - RegionTop);
+    private CellRect Region
+    {
+        get
+        {
+            var (top, bottom) = RegionRows;
+            return new CellRect(0, top, Canvas.Columns, bottom - top);
+        }
+    }
 
     // The first column this terminal writes in (the gutter, with at least one column left).
-    private int RegionLeft => Math.Clamp(MarginLeft, 0, Math.Max(0, Canvas.Columns - 1));
+    private int RegionLeft => LeftOf(Canvas.Columns);
+
+    private int LeftOf(int columns) => Math.Clamp(MarginLeft, 0, Math.Max(0, columns - 1));
+
+    // A place moved into the region. A column equal to Columns is a pending wrap.
+    private (int Column, int Row) InRegion(int column, int row)
+    {
+        var columns = Canvas.Columns;
+        var (top, bottom) = RegionRows;
+        return (Math.Clamp(column, LeftOf(columns), columns), Math.Clamp(row, top, bottom - 1));
+    }
 
     // Keeps the cursor valid if the canvas was resized behind our back: it moves up with content a shorter canvas moved up, and
     // stays in the region. A column equal to Columns is a pending wrap.
@@ -481,17 +504,16 @@ public sealed class TextTerminal(CellCanvas canvas)
         var moved = Canvas.RowsMovedUpByResize;
         _row -= (int)Math.Min(moved - (_movedByResize ?? moved), int.MaxValue);
         _movedByResize = moved;
-        _column = Math.Clamp(_column, RegionLeft, Canvas.Columns);
-        _row = Math.Clamp(_row, RegionTop, RegionBottom - 1);
+        (_column, _row) = InRegion(_column, _row);
     }
 
     private void RenderLine(LineEditor editor)
     {
         Constrain();
         var columns = Canvas.Columns;
-        var rows = RegionBottom;
+        var (top, rows) = RegionRows;
         editor.StartColumn = Math.Min(editor.StartColumn, columns - 1);
-        editor.StartRow = Math.Clamp(editor.StartRow, RegionTop, rows - 1);
+        editor.StartRow = Math.Clamp(editor.StartRow, top, rows - 1);
 
         _column = editor.StartColumn;
         _row = editor.StartRow;

@@ -252,6 +252,54 @@ public class TerminalRegionTests
         Assert.Equal(5, canvas.CursorRow);
     }
 
+    [Fact]
+    public void Resize_VeryLow_WithTheCursorAboveThePinnedRows_AndLargerAndSmallerAgain_KeepsTheCursorOnTheCanvas()
+    {
+        using var canvas = new CellCanvas(40, 10) { ScrollbackLimit = 100, ScrollbackPinnedRows = 3 };
+        var output = new TextTerminal(canvas) { MarginBottom = 3 };
+        canvas.Write(0, 8, "info");
+        for (var i = 0; i < 12; i++)
+        {
+            output.WriteLine("line " + i);
+        }
+
+        canvas.Resize(40, 3);
+        output.WriteLine("more");
+        foreach (var rows in (int[])[8, 4, 36, 4])
+        {
+            canvas.Resize(40, rows);
+            Assert.InRange(canvas.CursorRow, 0, rows - 1);
+        }
+    }
+
+    [Fact]
+    public async Task Write_WhileAnotherThreadResizes_NeverThrows()
+    {
+        using var canvas = new CellCanvas(40, 50);
+        var output = new TextTerminal(canvas) { MarginBottom = 1 };
+        var input = new TextTerminal(canvas) { MarginTop = int.MaxValue, MarginLeft = 30 };
+        using var stop = new CancellationTokenSource();
+        var resizing = Task.Run(() =>
+        {
+            for (var i = 0; !stop.IsCancellationRequested; i++)
+            {
+                canvas.Resize(i % 2 == 0 ? 2 : 40, i % 2 == 0 ? 3 : 50);
+                while (canvas.Input.TryRead(out _))
+                {
+                }
+            }
+        }, TestContext.Current.CancellationToken);
+        for (var i = 0; i < 20000; i++)
+        {
+            input.Write("\rx");
+            output.Write("y\n");
+            input.SetCursorPosition(1, 49);
+        }
+
+        await stop.CancelAsync();
+        await resizing;
+    }
+
     private static string[] Rows(CellCanvas canvas)
     {
         canvas.Present();

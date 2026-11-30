@@ -799,7 +799,8 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
             _clips.Clear();
             _cursorColumn = Math.Min(_cursorColumn, columns - 1);
-            _cursorRow = Math.Min(_cursorRow, rows - 1);
+            // Rows that leave the top can take more than the cursor has above it.
+            _cursorRow = Math.Clamp(_cursorRow, 0, rows - 1);
             _changed = true;
         }
 
