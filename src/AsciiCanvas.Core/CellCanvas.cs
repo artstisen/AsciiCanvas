@@ -823,35 +823,41 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     public void Update(Action draw)
     {
         ArgumentNullException.ThrowIfNull(draw);
-        bool present;
-        bool raise;
-        lock (_gate)
+        var present = false;
+        var raise = false;
+        try
         {
-            _updates++;
-            try
+            lock (_gate)
             {
-                draw();
-            }
-            finally
-            {
-                _updates--;
-                var last = _updates == 0;
-                (present, raise) = (last && _presentAfterUpdate, last && _raiseAfterUpdate);
-                if (last)
+                _updates++;
+                try
                 {
-                    (_presentAfterUpdate, _raiseAfterUpdate) = (false, false);
+                    draw();
+                }
+                finally
+                {
+                    _updates--;
+                    var last = _updates == 0;
+                    (present, raise) = (last && _presentAfterUpdate, last && _raiseAfterUpdate);
+                    if (last)
+                    {
+                        (_presentAfterUpdate, _raiseAfterUpdate) = (false, false);
+                    }
                 }
             }
         }
-
-        if (present)
+        finally
         {
-            Present();
-        }
+            // (after the lock, also when the drawing failed: the host is told what there is)
+            if (present)
+            {
+                Present();
+            }
 
-        if (raise)
-        {
-            RaisePresented();
+            if (raise)
+            {
+                RaisePresented();
+            }
         }
     }
 

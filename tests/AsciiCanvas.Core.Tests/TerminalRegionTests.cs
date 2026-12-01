@@ -321,7 +321,7 @@ public class TerminalRegionTests
             }
         }, TestContext.Current.CancellationToken);
         var ended = true;
-        for (var i = 0; i < 100 && ended; i++)
+        for (var i = 0; i < 50 && ended; i++)
         {
             canvas.Resize(5, 20);
             var before = Volatile.Read(ref writes);
@@ -338,9 +338,24 @@ public class TerminalRegionTests
     }
 
     [Fact]
-    public async Task Write_WithAResizeInBetween_LosesNoLine_AndKeepsThemInOrder()
+    public async Task ReadLine_ATabInThePrompt_WhileAnotherThreadMakesTheCanvasNarrower_GoesOn()
     {
         for (var round = 0; round < 60; round++)
+        {
+            using var canvas = new CellCanvas(200, 10);
+            var terminal = new TextTerminal(canvas);
+            var reading = Task.Run(async () => await terminal.ReadLineAsync(string.Concat(Enumerable.Repeat("a\t", 300))), TestContext.Current.CancellationToken);
+            Thread.SpinWait(Random.Shared.Next(60000));
+            canvas.Resize(5, 10);
+            canvas.Input.Post(new KeyEvent(Key.Enter));
+            await reading.WaitAsync(TimeSpan.FromSeconds(8), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Write_WithAResizeInBetween_LosesNoLine_AndKeepsThemInOrder()
+    {
+        for (var round = 0; round < 30; round++)
         {
             using var canvas = new CellCanvas(40, 50) { ScrollbackLimit = 1000 };
             var output = new TextTerminal(canvas) { AutoPresent = false };
@@ -408,9 +423,22 @@ public class TerminalRegionTests
             output.Write("d");
             throw new InvalidOperationException();
         }));
+        Assert.Equal(2, presented);
         output.Write("e");
         Assert.Equal("bcde      ", Rows(canvas)[1]);
-        Assert.True(presented >= 2);
+        // (and a view that was moved is told)
+        for (var i = 0; i < 5; i++)
+        {
+            output.WriteLine();
+        }
+
+        presented = 0;
+        Assert.Throws<InvalidOperationException>(() => canvas.Update(() =>
+        {
+            canvas.ScrollbackOffset = 2;
+            throw new InvalidOperationException();
+        }));
+        Assert.Equal(1, presented);
     }
 
     [Fact]

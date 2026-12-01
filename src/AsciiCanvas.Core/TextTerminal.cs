@@ -292,13 +292,18 @@ public sealed class TextTerminal(CellCanvas canvas)
     /// <exception cref="OperationCanceledException">The read was canceled or the canvas was closed.</exception>
     public async ValueTask<string> ReadLineAsync(string? prompt = null, char? mask = null, CancellationToken cancellationToken = default)
     {
-        if (!string.IsNullOrEmpty(prompt))
+        LineEditor editor;
+        lock (Canvas.Gate)
         {
-            WriteCore(prompt);
+            if (!string.IsNullOrEmpty(prompt))
+            {
+                WriteCore(prompt);
+            }
+
+            Constrain();
+            editor = new LineEditor(_column, _row, mask);
         }
 
-        Constrain();
-        var editor = new LineEditor(_column, _row, mask);
         var historyIndex = _history.Count;
         var pending = "";
         RenderLine(editor);

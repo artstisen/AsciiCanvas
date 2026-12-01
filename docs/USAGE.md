@@ -98,7 +98,7 @@ current clip is ignored silently. Every method takes an optional `CellStyle`; wi
 | `Capture(rect)` / `Blit(grid, x, y, ...)` | Copy a region out as a `CellGrid`, and draw a grid back (`skipBlanks` makes it a transparent sprite) |
 | `Resize(columns, rows)` | Changes the grid size from the program (posts a `ResizeEvent`) |
 | `SetCursor(x, y)`, `CursorVisible`, `CursorShape`, `CursorColor` | The text cursor, shown by the host (`CursorColor`: `Default` swaps the colors of the cell under a block; another color fills the block, or paints the bar, in that color) |
-| `Update(() => ...)` | Draws as one step: no resize and no drawing on another thread comes in between, and a `Present()` in it is done after it. For a part that reads the size and draws at the bottom, for example. Only draw in it: the host waits meanwhile |
+| `Update(() => ...)` | Draws as one step: no resize and no drawing on another thread comes in between, and a `Present()` in it is done after it. For a part that reads the size and draws at the bottom, for example. Only draw in it: the host waits meanwhile (set `Title`, `Icon`, `FontSize`, `FontName`, `Frame` and `Palette` before or after it) |
 | `Present()` | Publishes everything drawn since the last call. Does nothing if nothing changed |
 
 `CellRect` is `(X, Y, Width, Height)` with `Right`, `Bottom`, `Contains`, `Intersect`, `Offset` and `Inflate`. `canvas.Bounds` is
