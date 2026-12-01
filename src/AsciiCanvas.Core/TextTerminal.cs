@@ -93,8 +93,11 @@ public sealed class TextTerminal(CellCanvas canvas)
     {
         get
         {
-            Constrain();
-            return _column;
+            lock (Canvas.Gate)
+            {
+                Constrain();
+                return _column;
+            }
         }
     }
 
@@ -103,8 +106,11 @@ public sealed class TextTerminal(CellCanvas canvas)
     {
         get
         {
-            Constrain();
-            return _row;
+            lock (Canvas.Gate)
+            {
+                Constrain();
+                return _row;
+            }
         }
     }
 
@@ -155,27 +161,37 @@ public sealed class TextTerminal(CellCanvas canvas)
     /// <param name="row">The row of the canvas.</param>
     public void SetCursorPosition(int column, int row)
     {
-        Constrain();
-        (_column, _row) = InRegion(column, row);
-        Finish();
+        lock (Canvas.Gate)
+        {
+            Constrain();
+            (_column, _row) = InRegion(column, row);
+            PlaceCursor();
+        }
+
+        PresentAfter();
     }
 
     /// <summary>Clears the canvas (with margins: the rows between them) and moves the cursor to its top-left corner.</summary>
     public void Clear()
     {
-        Constrain();
-        if (MarginTop <= 0 && MarginBottom <= 0)
+        lock (Canvas.Gate)
         {
-            Canvas.Clear(Pen);
-        }
-        else
-        {
-            Canvas.Fill(Region, ' ', Pen);
+            Constrain();
+            if (MarginTop <= 0 && MarginBottom <= 0)
+            {
+                Canvas.Clear(Pen);
+            }
+            else
+            {
+                Canvas.Fill(Region, ' ', Pen);
+            }
+
+            _column = RegionLeft;
+            _row = RegionRows.Top;
+            PlaceCursor();
         }
 
-        _column = RegionLeft;
-        _row = RegionRows.Top;
-        Finish();
+        PresentAfter();
     }
 
     /// <summary>Writes text at the cursor. Handles <c>\n</c>, <c>\r</c>, <c>\t</c> and <c>\b</c>; wraps and scrolls at the edges.</summary>
@@ -190,8 +206,13 @@ public sealed class TextTerminal(CellCanvas canvas)
     /// <param name="text">The text to write.</param>
     public void Write(ReadOnlySpan<char> text)
     {
-        WriteCore(text);
-        Finish();
+        lock (Canvas.Gate)
+        {
+            WriteCore(text);
+            PlaceCursor();
+        }
+
+        PresentAfter();
     }
 
     /// <summary>Writes text followed by a line break.</summary>
@@ -199,9 +220,14 @@ public sealed class TextTerminal(CellCanvas canvas)
     public void WriteLine(string text = "")
     {
         ArgumentNullException.ThrowIfNull(text);
-        WriteCore(text);
-        WriteCore("\n");
-        Finish();
+        lock (Canvas.Gate)
+        {
+            WriteCore(text);
+            WriteCore("\n");
+            PlaceCursor();
+        }
+
+        PresentAfter();
     }
 
     /// <summary>Writes text with a temporary style.</summary>
@@ -346,8 +372,24 @@ public sealed class TextTerminal(CellCanvas canvas)
 
     internal void Finish()
     {
+        lock (Canvas.Gate)
+        {
+            PlaceCursor();
+        }
+
+        PresentAfter();
+    }
+
+    // The cursor of the canvas at that of the terminal (with the lock held, in the same step as what was written).
+    private void PlaceCursor()
+    {
         Constrain();
         Canvas.SetCursor(_column, _row);
+    }
+
+    // (after the lock: those who listen to Presented are told without it)
+    private void PresentAfter()
+    {
         if (AutoPresent)
         {
             Canvas.Present();
@@ -392,6 +434,7 @@ public sealed class TextTerminal(CellCanvas canvas)
         KeyPresses.Add(input, _pending);
     }
 
+    // (with the lock of the canvas held: the place of the cursor and the size stay as they are until all of it is written)
     private void WriteCore(ReadOnlySpan<char> text)
     {
         Constrain();
@@ -501,13 +544,27 @@ public sealed class TextTerminal(CellCanvas canvas)
     // stays in the region. A column equal to Columns is a pending wrap.
     private void Constrain()
     {
-        var moved = Canvas.RowsMovedUpByResize;
-        _row -= (int)Math.Min(moved - (_movedByResize ?? moved), int.MaxValue);
-        _movedByResize = moved;
-        (_column, _row) = InRegion(_column, _row);
+        lock (Canvas.Gate)
+        {
+            var moved = Canvas.RowsMovedUpByResize;
+            _row -= (int)Math.Min(moved - (_movedByResize ?? moved), int.MaxValue);
+            _movedByResize = moved;
+            (_column, _row) = InRegion(_column, _row);
+        }
     }
 
     private void RenderLine(LineEditor editor)
+    {
+        lock (Canvas.Gate)
+        {
+            DrawLine(editor);
+            PlaceCursor();
+        }
+
+        PresentAfter();
+    }
+
+    private void DrawLine(LineEditor editor)
     {
         Constrain();
         var columns = Canvas.Columns;
@@ -547,16 +604,20 @@ public sealed class TextTerminal(CellCanvas canvas)
 
         _column = column;
         _row = row;
-        Finish();
     }
 
     private void FinishLine(LineEditor editor)
     {
-        RenderLine(editor);
-        var (column, row) = editor.Walk(editor.Display(0, editor.Length), Canvas.Columns);
-        _column = column;
-        _row = row;
-        NewLine();
-        Finish();
+        lock (Canvas.Gate)
+        {
+            DrawLine(editor);
+            var (column, row) = editor.Walk(editor.Display(0, editor.Length), Canvas.Columns);
+            _column = column;
+            _row = row;
+            NewLine();
+            PlaceCursor();
+        }
+
+        PresentAfter();
     }
 }

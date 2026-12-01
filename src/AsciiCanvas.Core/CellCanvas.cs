@@ -14,6 +14,9 @@ namespace AsciiCanvas;
 public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 {
     private readonly Lock _gate = new();
+    private int _updates; // How many Update calls are running (one inside another), all on the thread that holds the lock
+    private bool _presentAfterUpdate;
+    private bool _raiseAfterUpdate;
     private readonly CellGrid _back = new(columns, rows);
     private readonly CellGrid _front = new(columns, rows);
     private readonly List<CellRect> _clips = [];
@@ -424,7 +427,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
             if (viewChanged)
             {
-                Presented?.Invoke();
+                RaisePresented();
             }
         }
     }
@@ -456,7 +459,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 field = value;
             }
 
-            Presented?.Invoke();
+            RaisePresented();
         }
     }
 
@@ -556,7 +559,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
             if (viewChanged)
             {
-                Presented?.Invoke();
+                RaisePresented();
             }
         }
     }
@@ -600,7 +603,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
             if (viewChanged)
             {
-                Presented?.Invoke();
+                RaisePresented();
             }
         }
     }
@@ -808,11 +811,61 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         Present();
     }
 
+    // Held while a TextTerminal writes, so a resize on another thread cannot come between two of its steps.
+    internal Lock Gate => _gate;
+
+    /// <summary>
+    /// Runs <paramref name="draw"/> as one step: no resize and no drawing on another thread comes in between, so the size read in it
+    /// stays the size drawn in. A <see cref="Present"/> in it (also by a <see cref="TextTerminal"/>) is done after it. Only draw in
+    /// it, for a moment: the host waits meanwhile, so never wait for input or for another thread.
+    /// </summary>
+    /// <param name="draw">What is drawn.</param>
+    public void Update(Action draw)
+    {
+        ArgumentNullException.ThrowIfNull(draw);
+        bool present;
+        bool raise;
+        lock (_gate)
+        {
+            _updates++;
+            try
+            {
+                draw();
+            }
+            finally
+            {
+                _updates--;
+                var last = _updates == 0;
+                (present, raise) = (last && _presentAfterUpdate, last && _raiseAfterUpdate);
+                if (last)
+                {
+                    (_presentAfterUpdate, _raiseAfterUpdate) = (false, false);
+                }
+            }
+        }
+
+        if (present)
+        {
+            Present();
+        }
+
+        if (raise)
+        {
+            RaisePresented();
+        }
+    }
+
     /// <summary>Publishes everything drawn so far so the host can show it. Does nothing if nothing changed.</summary>
     public void Present()
     {
         lock (_gate)
         {
+            if (_updates > 0)
+            {
+                _presentAfterUpdate = true;
+                return;
+            }
+
             if (!_changed)
             {
                 return;
@@ -823,6 +876,18 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             _version++;
             _frameInfo = new FrameInfo(_version, _cursorColumn, _cursorRow, CursorVisible, CursorShape, CursorColor);
             PublishScrollback();
+        }
+
+        RaisePresented();
+    }
+
+    // Raised without the lock, so after an Update that is running on this thread.
+    private void RaisePresented()
+    {
+        if (_gate.IsHeldByCurrentThread)
+        {
+            _raiseAfterUpdate = true;
+            return;
         }
 
         Presented?.Invoke();
@@ -874,7 +939,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
         if (viewChanged)
         {
-            Presented?.Invoke();
+            RaisePresented();
         }
     }
 
@@ -892,7 +957,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
         if (viewChanged)
         {
-            Presented?.Invoke();
+            RaisePresented();
         }
     }
 

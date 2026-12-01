@@ -289,15 +289,151 @@ public class TerminalRegionTests
                 }
             }
         }, TestContext.Current.CancellationToken);
-        for (var i = 0; i < 20000; i++)
+        try
         {
-            input.Write("\rx");
-            output.Write("y\n");
-            input.SetCursorPosition(1, 49);
+            for (var i = 0; i < 20000; i++)
+            {
+                input.Write("\rx");
+                output.Write("y\n");
+                input.SetCursorPosition(1, 49);
+            }
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await resizing;
+        }
+    }
+
+    [Fact]
+    public async Task Write_ATab_WhileAnotherThreadMakesTheCanvasNarrower_GoesOn()
+    {
+        using var canvas = new CellCanvas(100, 20);
+        var output = new TextTerminal(canvas);
+        using var stop = new CancellationTokenSource();
+        var writes = 0;
+        var writing = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                output.Write("\tabc\n");
+                Interlocked.Increment(ref writes);
+            }
+        }, TestContext.Current.CancellationToken);
+        var ended = true;
+        for (var i = 0; i < 100 && ended; i++)
+        {
+            canvas.Resize(5, 20);
+            var before = Volatile.Read(ref writes);
+            ended = SpinWait.SpinUntil(() => Volatile.Read(ref writes) > before + 1, TimeSpan.FromSeconds(5));
+            canvas.Resize(100, 20);
+            while (canvas.Input.TryRead(out _))
+            {
+            }
         }
 
         await stop.CancelAsync();
-        await resizing;
+        await writing;
+        Assert.True(ended);
+    }
+
+    [Fact]
+    public async Task Write_WithAResizeInBetween_LosesNoLine_AndKeepsThemInOrder()
+    {
+        for (var round = 0; round < 60; round++)
+        {
+            using var canvas = new CellCanvas(40, 50) { ScrollbackLimit = 1000 };
+            var output = new TextTerminal(canvas) { AutoPresent = false };
+            var resizing = Task.Run(() =>
+            {
+                Thread.SpinWait(Random.Shared.Next(200000));
+                canvas.Resize(40, 20);
+            }, TestContext.Current.CancellationToken);
+            for (var i = 1; i <= 400; i++)
+            {
+                output.WriteLine("L" + i);
+            }
+
+            await resizing;
+            canvas.Present();
+            canvas.ScrollbackOffset = int.MaxValue;
+            List<string> lines = [];
+            while (true)
+            {
+                var grid = new CellGrid(1, 1);
+                canvas.CopyFrame(grid);
+                var offset = canvas.ScrollbackOffset;
+                if (offset == 0)
+                {
+                    lines.AddRange(ViewRows(grid));
+                    break;
+                }
+
+                lines.Add(ViewRows(grid)[0]);
+                canvas.ScrollBack(-1);
+            }
+
+            Assert.Equal(Enumerable.Range(1, 400).Select(i => "L" + i), lines.Where(line => line.Length > 0));
+        }
+    }
+
+    [Fact]
+    public void Update_PresentsAfterIt_OnceAndWithoutTheLock()
+    {
+        using var canvas = new CellCanvas(10, 2) { ScrollbackLimit = 10 };
+        var output = new TextTerminal(canvas);
+        output.WriteLine("a");
+        var presented = 0;
+        canvas.Presented += () =>
+        {
+            // (without the lock: another thread gets in meanwhile)
+            var other = new Thread(() => _ = canvas.Columns);
+            other.Start();
+            presented += other.Join(TimeSpan.FromSeconds(2)) ? 1 : 100;
+        };
+
+        canvas.Update(() =>
+        {
+            output.Write("b");
+            canvas.Update(() => output.Write("c"));
+            Assert.Equal(0, presented);
+            Assert.Equal((10, 2), (canvas.Columns, canvas.Rows));
+        });
+
+        Assert.Equal(1, presented);
+        Assert.Equal("bc        ", Rows(canvas)[1]);
+        // An exception goes on, and what was drawn is presented next
+        Assert.Throws<InvalidOperationException>(() => canvas.Update(() =>
+        {
+            output.Write("d");
+            throw new InvalidOperationException();
+        }));
+        output.Write("e");
+        Assert.Equal("bcde      ", Rows(canvas)[1]);
+        Assert.True(presented >= 2);
+    }
+
+    [Fact]
+    public void Clear_WithATopMargin_GoesToTheTopOfTheRegion_AndLeavesTheRowsAboveIt()
+    {
+        using var canvas = new CellCanvas(5, 6);
+        canvas.Write(0, 0, "above");
+        canvas.Write(0, 5, "below");
+        var output = new TextTerminal(canvas) { MarginTop = 2, MarginBottom = 1 };
+        output.Write("x\ny\nz\nw");
+
+        output.Clear();
+        output.Write("new");
+
+        Assert.Equal(["above", "     ", "new  ", "     ", "     ", "below"], Rows(canvas));
+        output.SetCursorPosition(-3, -3);
+        Assert.Equal((0, 2), (output.CursorColumn, output.CursorRow));
+        output.SetCursorPosition(99, 99);
+        Assert.Equal((5, 4), (output.CursorColumn, output.CursorRow));
+        // (a margin below zero is none)
+        output.MarginBottom = -4;
+        output.SetCursorPosition(0, 99);
+        Assert.Equal(5, output.CursorRow);
     }
 
     private static string[] Rows(CellCanvas canvas)
