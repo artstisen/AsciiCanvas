@@ -100,6 +100,13 @@ internal sealed class CanvasHostApplication(Func<CellCanvas, Task> program, Canv
                 {
                     SnapAfterChange();
                     window.WindowDecorations = Decorations(frame);
+                    // (back to the decorations of the system: Windows drops the icon of the title bar when they come back,
+                    // so it is set again once they are there, as a new icon, since the same one set again changes nothing)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        window.Icon = null;
+                        ApplyIcon(window, canvas.Icon);
+                    }, DispatcherPriority.Background);
                 }
 
                 applied = frame;
