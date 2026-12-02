@@ -46,6 +46,20 @@ public class CellFrameLayoutTests
     }
 
     [Fact]
+    public void Draw_WithoutTheTitle_DrawsTheLinesAndButtonsOnly()
+    {
+        var box = new CellGrid(30, 3);
+        var bar = new CellGrid(30, 3);
+
+        CellFrameLayout.Draw(box, new CellFrame { ShowsTitle = false }, "Beeline");
+        CellFrameLayout.Draw(bar, new CellFrame { Style = CellFrameStyle.Bar, ShowsTitle = false }, "Beeline");
+
+        Assert.Equal("┌" + new string('─', 20) + " ─ □ × ─┐", RowText(box, 0));
+        Assert.DoesNotContain("Beeline", RowText(bar, 0), StringComparison.Ordinal);
+        Assert.EndsWith(" ─ □ ×   ", RowText(bar, 0), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Draw_ALongTitle_IsCutBeforeTheButtons()
     {
         var window = new CellGrid(24, 3);

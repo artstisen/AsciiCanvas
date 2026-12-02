@@ -363,6 +363,7 @@ canvas.Frame = new CellFrame
     Style = CellFrameStyle.Box,                     // Box (around the grid), Bar (a title row) or Line (a title row as a line)
     LineStyle = new CellStyle(CellColor.BrightBlack), // the lines and the buttons
     TitleStyle = new CellStyle(CellColor.BrightGreen), // the title
+    ShowsTitle = true,                              // false: no title in the frame (the window keeps it for the taskbar)
 };
 canvas.Frame = null;                                // the frame of the operating system again (the default)
 ```

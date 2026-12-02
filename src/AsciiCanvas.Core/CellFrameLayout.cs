@@ -76,7 +76,7 @@ public static class CellFrameLayout
         var titleStart = bar ? 1 : TitleStart - 1;
         var titleEnd = buttons ? columns - MinimizeGlyph - 2 : columns - 2;
         var room = titleEnd - titleStart - (bar ? 0 : 2);
-        if (room > 0 && title.Length > 0)
+        if (frame.ShowsTitle && room > 0 && title.Length > 0)
         {
             var text = Cut(title, room);
             var x = titleStart;

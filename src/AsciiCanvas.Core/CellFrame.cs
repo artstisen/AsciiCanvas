@@ -17,6 +17,12 @@ public sealed record CellFrame
     /// <summary>The style of the title. Bright green by default.</summary>
     public CellStyle TitleStyle { get; init; } = new(CellColor.BrightGreen);
 
+    /// <summary>
+    /// Whether the frame shows <see cref="CellCanvas.Title"/>. True by default; false leaves the title row with the lines and
+    /// the buttons only, while the window keeps its title for the taskbar and the window switcher.
+    /// </summary>
+    public bool ShowsTitle { get; init; } = true;
+
     /// <summary>Tells if two frames (null: the frame of the operating system) take the same room, and differ at most in their styles.</summary>
     /// <param name="one">A frame.</param>
     /// <param name="other">Another frame.</param>
