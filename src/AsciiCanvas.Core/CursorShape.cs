@@ -11,4 +11,7 @@ public enum CursorShape
 
     /// <summary>A vertical line at the left of the cell.</summary>
     Bar,
+
+    /// <summary>A vertical line at the left of the cell, twice as wide as <see cref="Bar"/>.</summary>
+    ThickBar,
 }

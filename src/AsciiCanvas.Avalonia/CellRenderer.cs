@@ -212,7 +212,9 @@ internal sealed class CellRenderer(
                 break;
             case CursorShape.Underline:
             case CursorShape.Bar:
-                var size = Math.Max(2 / scale, Math.Round(rect.Height / 8 * scale) / scale);
+            case CursorShape.ThickBar:
+                // (an eighth of the height; the thick bar a quarter, and never wider than the cell)
+                var size = Math.Max(2 / scale, Math.Round(rect.Height / (shape == CursorShape.ThickBar ? 4 : 8) * scale) / scale);
                 var bar = shape == CursorShape.Underline
                     ? new Rect(rect.X, rect.Bottom - size, rect.Width, size)
                     : new Rect(rect.X, rect.Y, Math.Min(size, rect.Width), rect.Height);
