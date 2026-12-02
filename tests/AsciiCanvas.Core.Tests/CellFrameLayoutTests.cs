@@ -50,13 +50,16 @@ public class CellFrameLayoutTests
     {
         var box = new CellGrid(30, 3);
         var bar = new CellGrid(30, 3);
+        var line = new CellGrid(30, 3);
 
         CellFrameLayout.Draw(box, new CellFrame { ShowsTitle = false }, "Beeline");
         CellFrameLayout.Draw(bar, new CellFrame { Style = CellFrameStyle.Bar, ShowsTitle = false }, "Beeline");
+        CellFrameLayout.Draw(line, new CellFrame { Style = CellFrameStyle.Line, ShowsTitle = false }, "Beeline");
 
         Assert.Equal("┌" + new string('─', 20) + " ─ □ × ─┐", RowText(box, 0));
         Assert.DoesNotContain("Beeline", RowText(bar, 0), StringComparison.Ordinal);
         Assert.EndsWith(" ─ □ ×   ", RowText(bar, 0), StringComparison.Ordinal);
+        Assert.Equal(new string('─', 21) + " ─ □ × ──", RowText(line, 0));
     }
 
     [Fact]
