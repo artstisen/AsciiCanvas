@@ -350,7 +350,9 @@ canvas.Texture = null;      // none (the default)
 A program with lines that must stay at the bottom (a status line, an input line) sets `canvas.ScrollbackPinnedRows` to their
 number. While the view is scrolled back, those rows stay where they are and the scrollback shows above them, and the cursor stays
 visible in them. When the canvas is resized, they stay at the bottom; with `KeepCursorRowOnShrink`, a smaller canvas first takes the
-blank rows above them (one is left, for the next line) and only then moves the top rows into the scrollback.
+blank rows above them (one is left, for the next line) and only then moves the top rows into the scrollback. A canvas made
+lower than the pinned rows keeps the last of them (the input line stays) and cuts the rest at their top; they never go into the
+scrollback, and a larger canvas shows them at its bottom again.
 
 ## A frame of cells
 

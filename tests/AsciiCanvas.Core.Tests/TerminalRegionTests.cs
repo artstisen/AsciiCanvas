@@ -253,6 +253,46 @@ public class TerminalRegionTests
     }
 
     [Fact]
+    public void Resize_LowerThanThePinnedRows_AndLargerAgain_KeepsTheLastOfThemAtTheBottom_AndNoneInTheScrollback()
+    {
+        using var canvas = new CellCanvas(3, 6) { ScrollbackLimit = 10, ScrollbackPinnedRows = 3 };
+        var output = new TextTerminal(canvas) { MarginBottom = 3 };
+        var input = new TextTerminal(canvas) { MarginTop = int.MaxValue };
+        output.WriteLine("aaa");
+        output.WriteLine("bbb");
+        canvas.Write(0, 3, "---");
+        canvas.Write(0, 4, "iii");
+        input.Write(">");
+
+        canvas.Resize(3, 2);
+
+        Assert.Equal(["iii", ">  "], Rows(canvas));
+        // (the rows above the pinned rows: "aaa", "bbb" and the row for the next line, not "---")
+        Assert.Equal(3, canvas.ScrollbackCount);
+
+        canvas.Resize(3, 6);
+        input.Write("x");
+
+        Assert.Equal(["   ", "   ", "   ", "   ", "iii", ">x "], Rows(canvas));
+        Assert.Equal(5, canvas.CursorRow);
+        Assert.Equal(3, canvas.ScrollbackCount);
+    }
+
+    [Fact]
+    public void Resize_Larger_WhenThePinnedRowsFillTheCanvas_MovesThemToTheNewBottom()
+    {
+        using var canvas = new CellCanvas(3, 2) { ScrollbackPinnedRows = 2 };
+        var input = new TextTerminal(canvas) { MarginTop = int.MaxValue };
+        canvas.Write(0, 0, "---");
+        input.Write(">");
+
+        canvas.Resize(3, 4);
+
+        Assert.Equal(["   ", "   ", "---", ">  "], Rows(canvas));
+        Assert.Equal(3, canvas.CursorRow);
+    }
+
+    [Fact]
     public void Resize_VeryLow_WithTheCursorAboveThePinnedRows_AndLargerAndSmallerAgain_KeepsTheCursorOnTheCanvas()
     {
         using var canvas = new CellCanvas(40, 10) { ScrollbackLimit = 100, ScrollbackPinnedRows = 3 };

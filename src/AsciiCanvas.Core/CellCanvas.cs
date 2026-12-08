@@ -773,7 +773,8 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     }
 
     /// <summary>
-    /// Changes the number of columns and rows, keeping content at the top-left, and presents the result. With
+    /// Changes the number of columns and rows, keeping content at the top-left and the <see cref="ScrollbackPinnedRows"/> at the
+    /// bottom (as many of the last of them as fit), and presents the result. With
     /// <see cref="KeepCursorRowOnShrink"/>, a canvas made shorter than the cursor row is first scrolled up so the cursor row stays.
     /// A <see cref="ResizeEvent"/> is posted to <see cref="Input"/>.
     /// </summary>
@@ -788,8 +789,9 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 return;
             }
 
-            var pinned = ScrollbackPinnedRows;
-            if (pinned > 0 && pinned < Math.Min(rows, _back.Rows))
+            // (also when the pinned rows fill the canvas, or do not fit in the new one: they stay at the bottom all the same)
+            var pinned = Math.Min(ScrollbackPinnedRows, _back.Rows);
+            if (pinned > 0)
             {
                 ResizeKeepingPinnedRows(columns, rows, pinned);
             }
@@ -1264,13 +1266,15 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
     // Called under the lock: the pinned rows at the bottom stay at the bottom. The rows above them get fewer or more; with
     // KeepCursorRowOnShrink, fewer rows first take the blank rows at the bottom of that part (one is left, for the next line
-    // written), and only then move its top rows into the scrollback.
+    // written), and only then move its top rows into the scrollback. Pinned rows that do not fit in the new canvas are cut at their
+    // top (the last row, often an input line, stays), and never go into the scrollback.
     private void ResizeKeepingPinnedRows(int columns, int rows, int pinned)
     {
         var pinnedTop = _back.Rows - pinned;
         var bottom = CaptureCore(new CellRect(0, pinnedTop, _back.Columns, pinned));
         var cursorPinned = _cursorRow >= pinnedTop;
-        var removed = pinnedTop - (rows - pinned);
+        var above = Math.Max(0, rows - pinned);
+        var removed = pinnedTop - above;
         if (removed > 0 && KeepCursorRowOnShrink)
         {
             var lowest = cursorPinned ? 0 : _cursorRow + 1;
@@ -1283,7 +1287,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             var shift = removed - Math.Max(0, blank - 1);
             if (!cursorPinned)
             {
-                shift = Math.Max(shift, _cursorRow - (rows - pinned - 1));
+                shift = Math.Max(shift, _cursorRow - (above - 1));
             }
 
             MoveUpForResize(shift, pinnedTop);
