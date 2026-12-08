@@ -194,6 +194,9 @@ Redraw();
 
   `ConsoleKeyMap.FromKeyPress(press)` and `ConsoleKeyMap.FromChar(c)` do the same for one `KeyPress` (from
   `TextTerminal.ReadKeyAsync`) or one typed character.
+- `TerminalConsole.ReadKey` hands out typed text one character at a time, and puts the rest of the text back in the queue
+  of the terminal: a line read after it (`TerminalConsole.ReadLine`, `TerminalConsole.In`) gets the rest, so text typed
+  ahead (fast typing, an input method) is never split between a key read and a line read.
 - A key from a paste can be told from a typed one: the `KeyPress` of a paste has `Pasted` set, and
   `TextTerminal.LastKeyPasted` tells whether the last key press read (also the Enter that ended a line) came from one, and
   `TerminalConsole.LastKeyPasted` whether the last key `ReadKey` returned did (not a member of `System.Console`,

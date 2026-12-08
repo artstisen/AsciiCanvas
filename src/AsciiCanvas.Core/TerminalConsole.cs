@@ -52,6 +52,8 @@ public static class TerminalConsole
         if (ReferenceEquals(_terminal, terminal))
         {
             _terminal = null;
+            _typed = "";
+            _typedIndex = 0;
         }
     }
 
@@ -233,8 +235,9 @@ public static class TerminalConsole
     public static bool LastKeyPasted { get; private set; }
 
     /// <summary>
-    /// Waits for a key. Typed text comes one character at a time, as it does from the console. Without <paramref name="intercept"/>
-    /// the typed character is shown.
+    /// Waits for a key. Typed text comes one character at a time, as it does from the console: the rest of the text is put back
+    /// in the queue of the terminal, so a line read after the key (<see cref="ReadLine"/>, <see cref="In"/>) gets it. Without
+    /// <paramref name="intercept"/> the typed character is shown.
     /// </summary>
     /// <param name="intercept">True to keep the typed character off the screen.</param>
     /// <returns>The key that was pressed.</returns>
@@ -250,7 +253,14 @@ public static class TerminalConsole
                 return ConsoleKeyMap.FromKeyPress(press);
             }
 
-            _typed = press.Text;
+            // (one character, both halves of a surrogate pair: the rest goes back to the terminal, which every reader reads)
+            var length = char.IsSurrogatePair(press.Text, 0) ? 2 : 1;
+            if (press.Text.Length > length)
+            {
+                terminal.PutBack(press with { Text = press.Text[length..] });
+            }
+
+            _typed = press.Text[..length];
             _typedIndex = 0;
             _typedPasted = press.Pasted;
         }

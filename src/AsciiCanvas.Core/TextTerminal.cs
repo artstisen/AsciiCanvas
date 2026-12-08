@@ -428,6 +428,23 @@ public sealed class TextTerminal(CellCanvas canvas)
         return press;
     }
 
+    /// <summary>
+    /// Puts a key press back at the front of the queue, so it is read next: by <see cref="ReadKeyAsync"/>, a line read, or
+    /// <see cref="In"/>. TerminalConsole hands out typed text one character at a time and puts the rest back here, so a key
+    /// read and a line read take the same text in the order it was typed.
+    /// </summary>
+    internal void PutBack(KeyPress press)
+    {
+        if (_pendingIndex > 0)
+        {
+            _pending[--_pendingIndex] = press;
+        }
+        else
+        {
+            _pending.Insert(0, press);
+        }
+    }
+
     private void Queue(InputEvent input)
     {
         if (_pendingIndex >= _pending.Count)

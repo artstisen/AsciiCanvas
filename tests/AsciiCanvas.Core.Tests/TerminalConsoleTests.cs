@@ -152,6 +152,35 @@ public sealed class TerminalConsoleTests : IDisposable
     }
 
     [Fact]
+    public void ReadKey_ThenReadLine_TheLineGetsTheRestOfTheTextTypedAtOnce()
+    {
+        // (text typed ahead as one event, from an input method or fast typing: a key read, then a line read)
+        _canvas.Input.Post(new TextEvent("qyes"));
+        _canvas.Input.Post(new KeyEvent(Key.Enter));
+
+        var key = TerminalConsole.ReadKey(intercept: true);
+        var line = TerminalConsole.ReadLine();
+
+        Assert.Equal('q', key.KeyChar);
+        Assert.Equal("yes", line);
+    }
+
+    [Fact]
+    public void ReadKey_ForAnEmoji_ReturnsBothHalves_AndPutsTheRestBack()
+    {
+        _canvas.Input.Post(new TextEvent("\U0001F600ab"));
+        _canvas.Input.Post(new KeyEvent(Key.Enter));
+
+        var high = TerminalConsole.ReadKey(intercept: true);
+        var low = TerminalConsole.ReadKey(intercept: true);
+        var rest = TerminalConsole.ReadLine();
+
+        Assert.True(char.IsHighSurrogate(high.KeyChar));
+        Assert.True(char.IsLowSurrogate(low.KeyChar));
+        Assert.Equal("ab", rest);
+    }
+
+    [Fact]
     public void ReadKey_ForMultiLinePaste_ReturnsEnterForEachLineBreak()
     {
         _canvas.Input.Post(new PasteEvent("a\nb"));
