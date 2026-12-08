@@ -267,15 +267,98 @@ public class TerminalRegionTests
         canvas.Resize(3, 2);
 
         Assert.Equal(["iii", ">  "], Rows(canvas));
-        // (the rows above the pinned rows: "aaa", "bbb" and the row for the next line, not "---")
-        Assert.Equal(3, canvas.ScrollbackCount);
+        // (the rows above the last row written ("aaa"), not "---", and no blank row; "bbb" is kept for when there is room again)
+        Assert.Equal(1, canvas.ScrollbackCount);
 
         canvas.Resize(3, 6);
         input.Write("x");
 
-        Assert.Equal(["   ", "   ", "   ", "   ", "iii", ">x "], Rows(canvas));
+        Assert.Equal(["bbb", "   ", "   ", "   ", "iii", ">x "], Rows(canvas));
         Assert.Equal(5, canvas.CursorRow);
-        Assert.Equal(3, canvas.ScrollbackCount);
+        Assert.Equal(["aaa"], Scrollback(canvas));
+    }
+
+    [Fact]
+    public void Resize_LowerThanThePinnedRows_InTheMiddleOfALine_AndHigherAgain_KeepsTheLineWhole()
+    {
+        using var canvas = new CellCanvas(3, 8) { ScrollbackLimit = 10, ScrollbackPinnedRows = 2 };
+        var output = new TextTerminal(canvas) { MarginBottom = 2 };
+        var input = new TextTerminal(canvas) { MarginTop = int.MaxValue };
+        input.Write(">");
+        output.WriteLine("aaa");
+        output.Write("cc");
+
+        canvas.Resize(3, 2);
+        canvas.Resize(3, 8);
+        output.WriteLine("c");
+        output.Write("ddd");
+
+        Assert.Equal(["ccc", "ddd", "   ", "   ", "   ", "   ", "   ", ">  "], Rows(canvas));
+        Assert.Equal(["aaa"], Scrollback(canvas));
+    }
+
+    [Fact]
+    public void Resize_LowerThanThePinnedRows_InTheMiddleOfALine_AndFewerPinnedRows_KeepsTheLineWhole_AboveThem()
+    {
+        using var canvas = new CellCanvas(3, 8) { ScrollbackLimit = 10, ScrollbackPinnedRows = 3 };
+        var output = new TextTerminal(canvas) { MarginBottom = 3 };
+        output.WriteLine("aaa");
+        output.Write("cc");
+
+        canvas.Resize(3, 2);
+        canvas.Write(0, 1, ">");
+        // (as a program does that keeps its pinned rows lower than the canvas)
+        output.MarginBottom = 1;
+        canvas.ScrollbackPinnedRows = 1;
+        output.Write("c");
+
+        Assert.Equal(["ccc", ">  "], Rows(canvas));
+        Assert.Equal(1, canvas.ScrollbackCount);
+    }
+
+    [Fact]
+    public void Resize_LowerThanThePinnedRows_AgainAndAgain_PutsNoBlankRowInTheScrollback()
+    {
+        using var canvas = new CellCanvas(3, 8) { ScrollbackLimit = 10, ScrollbackPinnedRows = 2 };
+        var output = new TextTerminal(canvas) { MarginBottom = 2 };
+        var input = new TextTerminal(canvas) { MarginTop = int.MaxValue };
+        output.WriteLine("aaa");
+        output.WriteLine("bbb");
+        input.Write(">");
+
+        foreach (var rows in (int[])[2, 8, 1, 8, 2, 8])
+        {
+            canvas.Resize(3, rows);
+        }
+
+        output.Write("c");
+
+        Assert.Equal(["bbb", "c  ", "   ", "   ", "   ", "   ", "   ", ">  "], Rows(canvas));
+        Assert.Equal(["aaa"], Scrollback(canvas));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CopyFrame_ScrolledBack_InACanvasNoHigherThanThePinnedRows_ShowsThePinnedRows(int rows)
+    {
+        using var canvas = new CellCanvas(3, 6) { ScrollbackLimit = 10, ScrollbackPinnedRows = 2 };
+        var output = new TextTerminal(canvas) { MarginBottom = 2 };
+        for (var i = 0; i < 6; i++)
+        {
+            output.WriteLine("l" + i);
+        }
+
+        canvas.Write(0, 4, "iii");
+        canvas.Write(0, 5, ">");
+        canvas.Resize(3, rows);
+
+        canvas.ScrollbackOffset = 2;
+        var grid = new CellGrid(1, 1);
+        canvas.CopyFrame(grid);
+
+        string[] pinned = ["iii", ">"];
+        Assert.Equal(pinned[^rows..], ViewRows(grid));
     }
 
     [Fact]
@@ -521,6 +604,18 @@ public class TerminalRegionTests
         }
 
         return rows;
+    }
+
+    // The rows of the scrollback, oldest first (as many as the rows above the pinned rows can show).
+    private static string[] Scrollback(CellCanvas canvas)
+    {
+        canvas.Present();
+        var count = canvas.ScrollbackCount;
+        canvas.ScrollbackOffset = count;
+        var grid = new CellGrid(1, 1);
+        canvas.CopyFrame(grid);
+        canvas.ScrollbackOffset = 0;
+        return ViewRows(grid)[..count];
     }
 
     private static string[] ViewRows(CellGrid grid)

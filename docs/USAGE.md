@@ -352,7 +352,9 @@ number. While the view is scrolled back, those rows stay where they are and the 
 visible in them. When the canvas is resized, they stay at the bottom; with `KeepCursorRowOnShrink`, a smaller canvas first takes the
 blank rows above them (one is left, for the next line) and only then moves the top rows into the scrollback. A canvas made
 lower than the pinned rows keeps the last of them (the input line stays) and cuts the rest at their top; they never go into the
-scrollback, and a larger canvas shows them at its bottom again.
+scrollback, and a larger canvas shows them at its bottom again. The last row written above them is then kept aside, not put in the
+scrollback (it may be a line written in part), and comes back at the top when there is room again: a larger canvas, or fewer
+`ScrollbackPinnedRows` than the canvas has rows. A canvas no higher than its pinned rows shows them also when scrolled back.
 
 ## A frame of cells
 
