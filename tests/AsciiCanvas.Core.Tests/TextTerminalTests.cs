@@ -37,6 +37,28 @@ public class TextTerminalTests
     }
 
     [Fact]
+    public void TakeKey_LeavesACloseAndAResize_ForTheNextRead()
+    {
+        using var canvas = new CellCanvas(20, 4);
+        var terminal = new TextTerminal(canvas);
+        var closed = 0;
+        terminal.CloseRequested += () => closed++;
+        canvas.Input.Post(new ResizeEvent(20, 4));
+        canvas.Input.Post(new CloseRequestedEvent());
+        canvas.Input.Post(new KeyEvent(Key.Escape));
+
+        var taken = terminal.TakeKey(press => press.Key == Key.Escape);
+
+        Assert.True(taken);
+        Assert.Equal(0, closed);
+        // (still there, in the order they came)
+        Assert.True(canvas.Input.TryRead(out var first));
+        Assert.IsType<ResizeEvent>(first);
+        Assert.True(canvas.Input.TryRead(out var second));
+        Assert.IsType<CloseRequestedEvent>(second);
+    }
+
+    [Fact]
     public void Write_TextLongerThanScreen_WrapsAndScrollsAtBottom()
     {
         using var canvas = new CellCanvas(4, 2);

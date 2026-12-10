@@ -135,23 +135,7 @@ public sealed class TextTerminal(CellCanvas canvas)
     {
         get
         {
-            while (_pendingIndex >= _pending.Count && Canvas.Input.TryRead(out var input))
-            {
-                if (input is ResizeEvent)
-                {
-                    Constrain();
-                    Resized?.Invoke();
-                }
-                else if (input is CloseRequestedEvent)
-                {
-                    CloseRequested?.Invoke();
-                }
-                else
-                {
-                    Queue(input);
-                }
-            }
-
+            TakeInput(untilAKey: true, keysOnly: false);
             return _pendingIndex < _pending.Count;
         }
     }
@@ -165,23 +149,9 @@ public sealed class TextTerminal(CellCanvas canvas)
     public bool TakeKey(Func<KeyPress, bool> fits)
     {
         ArgumentNullException.ThrowIfNull(fits);
-        // (all the input waiting, not only up to the first key: the key looked for may come after others)
-        while (Canvas.Input.TryRead(out var input))
-        {
-            if (input is ResizeEvent)
-            {
-                Constrain();
-                Resized?.Invoke();
-            }
-            else if (input is CloseRequestedEvent)
-            {
-                CloseRequested?.Invoke();
-            }
-            else
-            {
-                Queue(input);
-            }
-        }
+        // (all the input waiting, not only up to the first key: the key looked for may come after others. A resize or a close
+        // is left for the program to take when its task is done: it is not handled in the middle of it)
+        TakeInput(untilAKey: false, keysOnly: true);
 
         for (var i = _pendingIndex; i < _pending.Count; i++)
         {
@@ -481,6 +451,39 @@ public sealed class TextTerminal(CellCanvas canvas)
         else
         {
             _pending.Insert(0, press);
+        }
+    }
+
+    // The input waiting, without waiting for more: a resize and a close handled, the keys queued. "untilAKey": only until a
+    // key is queued (KeyAvailable), else all of it (TakeKey). "keysOnly": a resize or a close is put back in the input, to be
+    // handled by the next read
+    private void TakeInput(bool untilAKey, bool keysOnly)
+    {
+        List<InputEvent> left = [];
+        while ((!untilAKey || _pendingIndex >= _pending.Count) && Canvas.Input.TryRead(out var input))
+        {
+            if (keysOnly && input is ResizeEvent or CloseRequestedEvent)
+            {
+                left.Add(input);
+            }
+            else if (input is ResizeEvent)
+            {
+                Constrain();
+                Resized?.Invoke();
+            }
+            else if (input is CloseRequestedEvent)
+            {
+                CloseRequested?.Invoke();
+            }
+            else
+            {
+                Queue(input);
+            }
+        }
+
+        foreach (var input in left)
+        {
+            Canvas.Input.Post(input);
         }
     }
 
