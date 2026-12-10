@@ -232,6 +232,13 @@ input.CloseRequested += canvas.Exit;               // a close while a key is awa
 A close that comes while nothing reads stays in `canvas.Input` until the next read, or until the program takes it from there
 (`canvas.Input.TryRead`) when its work is done.
 
+A program busy with a long task can look for a key that stops it without waiting, and without losing what was typed
+meanwhile: `TakeKey` takes the first key press waiting that fits, and leaves the others to be read in the order they were typed.
+
+```csharp
+if (input.TakeKey(press => press.Key == Key.Escape)) return;   // Esc stops the task; keys typed ahead stay
+```
+
 ### Clipboard
 
 `canvas.Clipboard` (`ICanvasClipboard`) has `GetTextAsync` and `SetTextAsync`. Pasting arrives as a `PasteEvent`; use the

@@ -17,6 +17,26 @@ public class TextTerminalTests
     }
 
     [Fact]
+    public async Task TakeKey_TakesTheKeyThatFits_AndLeavesTheKeysTypedAroundItInOrder()
+    {
+        using var canvas = new CellCanvas(20, 4);
+        var terminal = new TextTerminal(canvas);
+        Type(canvas, "ab");
+        canvas.Input.Post(new KeyEvent(Key.Escape));
+        Type(canvas, "c");
+        canvas.Input.Post(new KeyEvent(Key.Enter));
+
+        var none = terminal.TakeKey(press => press.Key == Key.F1);
+        var taken = terminal.TakeKey(press => press.Key == Key.Escape);
+        var again = terminal.TakeKey(press => press.Key == Key.Escape);
+
+        Assert.False(none);
+        Assert.True(taken);
+        Assert.False(again);
+        Assert.Equal("abc", await terminal.ReadLineAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void Write_TextLongerThanScreen_WrapsAndScrollsAtBottom()
     {
         using var canvas = new CellCanvas(4, 2);

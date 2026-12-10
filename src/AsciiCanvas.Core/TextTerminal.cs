@@ -156,6 +156,45 @@ public sealed class TextTerminal(CellCanvas canvas)
         }
     }
 
+    /// <summary>
+    /// Takes the first key press waiting that fits, and leaves the others to be read in the order they were typed: a program
+    /// busy with a long task can look for a key that stops it (Esc) without losing what was typed ahead. Does not wait.
+    /// </summary>
+    /// <param name="fits">Whether a key press is the one looked for.</param>
+    /// <returns>True when such a key press was waiting, and was taken.</returns>
+    public bool TakeKey(Func<KeyPress, bool> fits)
+    {
+        ArgumentNullException.ThrowIfNull(fits);
+        // (all the input waiting, not only up to the first key: the key looked for may come after others)
+        while (Canvas.Input.TryRead(out var input))
+        {
+            if (input is ResizeEvent)
+            {
+                Constrain();
+                Resized?.Invoke();
+            }
+            else if (input is CloseRequestedEvent)
+            {
+                CloseRequested?.Invoke();
+            }
+            else
+            {
+                Queue(input);
+            }
+        }
+
+        for (var i = _pendingIndex; i < _pending.Count; i++)
+        {
+            if (fits(_pending[i]))
+            {
+                _pending.RemoveAt(i);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Moves the cursor, clamped to the canvas (and to the rows between the margins).</summary>
     /// <param name="column">The column.</param>
     /// <param name="row">The row of the canvas.</param>
