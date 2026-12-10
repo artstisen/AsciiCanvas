@@ -150,7 +150,8 @@ public sealed class TextTerminal(CellCanvas canvas)
     {
         ArgumentNullException.ThrowIfNull(fits);
         // (all the input waiting, not only up to the first key: the key looked for may come after others. A resize or a close
-        // is left for the program to take when its task is done: it is not handled in the middle of it)
+        // is left for the program to take when its task is done, not handled in the middle of it: put back in the input,
+        // after the keys taken here, which are read first)
         TakeInput(untilAKey: false, keysOnly: true);
 
         for (var i = _pendingIndex; i < _pending.Count; i++)

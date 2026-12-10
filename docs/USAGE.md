@@ -97,7 +97,7 @@ current clip is ignored silently. Every method takes an optional `CellStyle`; wi
 | `Scroll(region, dx, dy, style?)` | Moves a region's content |
 | `Capture(rect)` / `Blit(grid, x, y, ...)` | Copy a region out as a `CellGrid`, and draw a grid back (`skipBlanks` makes it a transparent sprite) |
 | `Resize(columns, rows)` | Changes the grid size from the program (posts a `ResizeEvent`) |
-| `SetCursor(x, y)`, `CursorVisible`, `CursorShape`, `CursorColor`, `CursorBlinks` | The text cursor, shown by the host: `Block`, `Underline`, `Bar` or `ThickBar` (a bar twice as wide). `CursorColor`: `Default` swaps the colors of the cell under a block; another color fills the block, or paints the bar, in that color. `CursorBlinks` (true): false keeps the cursor lit, for a program whose user does not want it to blink |
+| `SetCursor(x, y)`, `CursorVisible`, `CursorShape`, `CursorColor`, `CursorBlinks` | The text cursor, shown by the host: `Block`, `Underline`, `Bar` or `ThickBar` (a bar twice as wide). `CursorColor`: `Default` swaps the colors of the cell under a block; another color fills the block, or paints the bar, in that color. `CursorBlinks` (true): false keeps the cursor lit, for a program whose user does not want it to blink. The cursor blinks only when this and the view's own `CursorBlink` are both on |
 | `Update(() => ...)` | Draws as one step: no resize and no drawing on another thread comes in between, and a `Present()` in it is done after it. For a part that reads the size and draws at the bottom, for example. Only draw in it: the host waits meanwhile (set `Title`, `Icon`, `FontSize`, `FontName`, `Frame` and `Palette` before or after it) |
 | `Present()` | Publishes everything drawn since the last call. Does nothing if nothing changed |
 
@@ -234,6 +234,8 @@ A close that comes while nothing reads stays in `canvas.Input` until the next re
 
 A program busy with a long task can look for a key that stops it without waiting, and without losing what was typed
 meanwhile: `TakeKey` takes the first key press waiting that fits, and leaves the others to be read in the order they were typed.
+A close or a resize that comes meanwhile is put back in `canvas.Input`, after the keys already taken from it, for the program
+to handle when the task is done.
 
 ```csharp
 if (input.TakeKey(press => press.Key == Key.Escape)) return;   // Esc stops the task; keys typed ahead stay

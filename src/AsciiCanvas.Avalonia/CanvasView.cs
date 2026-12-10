@@ -79,6 +79,9 @@ public sealed class CanvasView : Control
     private (CanvasTexture? Texture, int Columns, int Rows, int PinnedRows, uint Background) _textureKey;
     private int _invalidatePending;
     private bool _blinkOn = true;
+
+    // Whether the last frame drawn let the cursor blink (CellCanvas.CursorBlinks)
+    private bool _frameBlinks = true;
     private bool _cursorDrawn;
     private bool _attached;
     private (int Column, int Row) _lastMouseCell = (-1, -1);
@@ -704,8 +707,15 @@ public sealed class CanvasView : Control
     private void DrawFrame(DrawingContext context)
     {
         var info = Canvas.CopyFrame(_frame);
-        // (a cursor that does not blink, as the canvas asks: a tick of the timer changes nothing to draw)
+        // (a cursor that does not blink, as the canvas asks: a tick of the timer changes nothing to draw. Blinking again, it
+        // starts lit, not in the half of a blink when it is off)
         _cursorDrawn = info.CursorVisible && info.CursorBlinks;
+        if (info.CursorBlinks && !_frameBlinks)
+        {
+            _blinkOn = true;
+        }
+
+        _frameBlinks = info.CursorBlinks;
         var palette = Palette;
         var columns = _frame.Columns;
         var rows = _frame.Rows;
