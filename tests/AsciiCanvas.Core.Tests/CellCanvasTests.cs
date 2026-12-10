@@ -340,6 +340,21 @@ public class CellCanvasTests
     }
 
     [Fact]
+    public void CursorBlinks_IsOnByDefault_AndIsPublishedWithTheFrame_AtPresent()
+    {
+        using var canvas = new CellCanvas(10, 2);
+        var frame = new CellGrid(1, 1);
+        Assert.True(canvas.CopyFrame(frame).CursorBlinks);
+
+        canvas.CursorBlinks = false;
+        Assert.True(canvas.CopyFrame(frame).CursorBlinks);
+        canvas.Present();
+
+        Assert.False(canvas.CopyFrame(frame).CursorBlinks);
+        Assert.False(canvas.CursorBlinks);
+    }
+
+    [Fact]
     public void WindowState_FullScreen_IsRequested_AndKeptWhenReported()
     {
         using var canvas = new CellCanvas(10, 2);

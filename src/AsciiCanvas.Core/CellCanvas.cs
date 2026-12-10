@@ -687,6 +687,31 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         }
     } = true;
 
+    /// <summary>
+    /// Whether the text cursor blinks (true, the default) or stays lit, for a program that lets its user choose. The view
+    /// blinks it only when its own CursorBlink is on too. Shown with the next <see cref="Present"/>, as
+    /// <see cref="CursorShape"/> is.
+    /// </summary>
+    public bool CursorBlinks
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return field;
+            }
+        }
+
+        set
+        {
+            lock (_gate)
+            {
+                field = value;
+                _changed = true;
+            }
+        }
+    } = true;
+
     /// <summary>The shape of the text cursor.</summary>
     public CursorShape CursorShape
     {
@@ -898,7 +923,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             _front.CopyFrom(_back);
             _changed = false;
             _version++;
-            _frameInfo = new FrameInfo(_version, _cursorColumn, _cursorRow, CursorVisible, CursorShape, CursorColor);
+            _frameInfo = new FrameInfo(_version, _cursorColumn, _cursorRow, CursorVisible, CursorShape, CursorColor, CursorBlinks);
             PublishScrollback();
         }
 

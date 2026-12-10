@@ -704,7 +704,8 @@ public sealed class CanvasView : Control
     private void DrawFrame(DrawingContext context)
     {
         var info = Canvas.CopyFrame(_frame);
-        _cursorDrawn = info.CursorVisible;
+        // (a cursor that does not blink, as the canvas asks: a tick of the timer changes nothing to draw)
+        _cursorDrawn = info.CursorVisible && info.CursorBlinks;
         var palette = Palette;
         var columns = _frame.Columns;
         var rows = _frame.Rows;
@@ -731,7 +732,7 @@ public sealed class CanvasView : Control
                 renderer.DrawRow(row, y);
             }
 
-            if (info.CursorVisible && (_blinkOn || !CursorBlink || !IsFocused))
+            if (info.CursorVisible && (_blinkOn || !CursorBlink || !info.CursorBlinks || !IsFocused))
             {
                 var cursorX = Math.Clamp(info.CursorColumn, 0, columns - 1);
                 var cursorY = Math.Clamp(info.CursorRow, 0, rows - 1);
