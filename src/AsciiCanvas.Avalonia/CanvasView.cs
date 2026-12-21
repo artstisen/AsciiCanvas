@@ -76,7 +76,7 @@ public sealed class CanvasView : Control
     // The colors of the texture, one per cell, kept until the texture, the grid, the pinned rows or the background change:
     // the pattern costs a few sines per cell, and most renders only follow typing.
     private uint[] _textureColors = [];
-    private (CanvasTexture? Texture, int Columns, int Rows, int PinnedRows, uint Background) _textureKey;
+    private (CanvasTexture? Texture, int Columns, int Rows, int PinnedRows, bool PinnedAtTop, uint Background) _textureKey;
     private int _invalidatePending;
     private bool _blinkOn = true;
 
@@ -846,7 +846,8 @@ public sealed class CanvasView : Control
         }
 
         var pinnedRows = texture.CoverPinnedRows ? 0 : Canvas.ScrollbackPinnedRows;
-        var key = (texture, columns, rows, pinnedRows, palette.DefaultBackground);
+        var pinnedAtTop = Canvas.ScrollbackPinnedAtTop;
+        var key = (texture, columns, rows, pinnedRows, pinnedAtTop, palette.DefaultBackground);
         if (key == _textureKey)
         {
             return _textureColors;
@@ -865,7 +866,8 @@ public sealed class CanvasView : Control
         {
             for (var x = 0; x < columns; x++)
             {
-                colors[(y * columns) + x] = y >= rows - pinnedRows ? palette.DefaultBackground
+                var pinned = pinnedAtTop ? y < pinnedRows : y >= rows - pinnedRows;
+                colors[(y * columns) + x] = pinned ? palette.DefaultBackground
                     : mixed ? texture.ColorAt(x, y, columns, palette.DefaultBackground)
                     : shades[texture.ShadeAt(x, y, columns)];
             }

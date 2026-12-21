@@ -401,9 +401,10 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     /// <summary>
     /// The number of rows at the bottom that stay in place while the view is scrolled back (<see cref="ScrollbackOffset"/>): a
     /// status line or an input line that the program keeps below its scrolling text. 0 (the default) scrolls the whole canvas.
-    /// The scrollback then shows above those rows, and the cursor stays visible when it is in them. A row kept aside by
-    /// <see cref="Resize"/> (the canvas was made no higher than these rows) is put back at the top row when this is set lower than
-    /// the rows of the canvas.
+    /// The scrollback then shows above those rows, and the cursor stays visible when it is in them. With
+    /// <see cref="ScrollbackPinnedAtTop"/> they are the rows at the top instead. A row kept aside by <see cref="Resize"/> (the
+    /// canvas was made no higher than these rows) is put back at the first row that scrolls when this is set lower than the rows of
+    /// the canvas.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public int ScrollbackPinnedRows
@@ -427,11 +428,50 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 if (_rowKeptAside is not null && value < _back.Rows)
                 {
                     // (fewer pinned rows than the canvas has: there is room for the row again)
-                    PutRow(_rowKeptAside, 0);
+                    PutRow(_rowKeptAside, ScrollbackPinnedAtTop ? value : 0);
                     _rowKeptAside = null;
                     _changed = true;
                 }
 
+                if (viewChanged)
+                {
+                    _version++;
+                    _frameInfo = _frameInfo with { Version = _version };
+                }
+            }
+
+            if (viewChanged)
+            {
+                RaisePresented();
+            }
+        }
+    }
+
+    /// <summary>
+    /// True to keep the <see cref="ScrollbackPinnedRows"/> at the top of the canvas instead of the bottom: a program that keeps its
+    /// input line and status lines above the text it scrolls. The text then scrolls in the rows under them: rows that leave the top
+    /// of a full-width area starting right under the pinned rows (a <see cref="TextTerminal"/> with
+    /// <see cref="TextTerminal.MarginTop"/> as high as the pinned rows) become scrollback, the scrollback shows under the pinned rows
+    /// while the view is scrolled back, and <see cref="Resize"/> keeps them at the top. False (the default) keeps them at the bottom.
+    /// The rows already drawn stay where they are when this changes: the program draws them again.
+    /// </summary>
+    public bool ScrollbackPinnedAtTop
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return field;
+            }
+        }
+
+        set
+        {
+            bool viewChanged;
+            lock (_gate)
+            {
+                viewChanged = field != value && _scrollbackOffset > 0 && ScrollbackPinnedRows > 0;
+                field = value;
                 if (viewChanged)
                 {
                     _version++;
@@ -813,7 +853,8 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
     /// <summary>
     /// Changes the number of columns and rows, keeping content at the top-left and the <see cref="ScrollbackPinnedRows"/> at the
-    /// bottom (as many of the last of them as fit), and presents the result. With
+    /// bottom (as many of the last of them as fit), or at the top with <see cref="ScrollbackPinnedAtTop"/> (as many of the first of
+    /// them as fit), and presents the result. With
     /// <see cref="KeepCursorRowOnShrink"/>, a canvas made shorter than the cursor row is first scrolled up so the cursor row stays;
     /// one made no higher than the pinned rows keeps the last row written above them aside, and puts it back at the top when
     /// there is room again. A <see cref="ResizeEvent"/> is posted to <see cref="Input"/>.
@@ -839,7 +880,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             else
             {
                 // A terminal keeps the line it writes on: rows leave the top, rather than the cursor row leaving the bottom.
-                MoveUpForResize(KeepCursorRowOnShrink ? _cursorRow - (rows - 1) : 0, _back.Rows);
+                MoveUpForResize(KeepCursorRowOnShrink ? _cursorRow - (rows - 1) : 0, 0, _back.Rows);
                 _back.Resize(columns, rows, Pen);
             }
 
@@ -960,15 +1001,16 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             }
 
             ComposeScrolledView(destination);
-            var scrolledRows = ScrolledRows(_front.Rows);
-            if (_frameInfo.CursorRow >= scrolledRows)
+            var top = ScrolledTop(_front.Rows);
+            var bottom = top + ScrolledRows(_front.Rows);
+            if (_frameInfo.CursorRow < top || _frameInfo.CursorRow >= bottom)
             {
                 // (in the pinned rows: it stays where it is)
                 return _frameInfo;
             }
 
             var cursorRow = _frameInfo.CursorRow + _scrollbackOffset;
-            return _frameInfo with { CursorRow = Math.Min(cursorRow, _front.Rows - 1), CursorVisible = _frameInfo.CursorVisible && cursorRow < scrolledRows };
+            return _frameInfo with { CursorRow = Math.Min(cursorRow, _front.Rows - 1), CursorVisible = _frameInfo.CursorVisible && cursorRow < bottom };
         }
     }
 
@@ -1246,10 +1288,12 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 return;
             }
 
-            // The terminal rule: only rows leaving the top of the screen are history; a scrolled window further down is not.
-            if (dx == 0 && dy < 0 && area.Y == 0 && area.X == 0 && area.Width == _back.Columns)
+            // The terminal rule: only rows leaving the top of the screen are history; a scrolled window further down is not. With
+            // the pinned rows at the top, the screen that scrolls starts under them.
+            var top = ScrolledTop(_back.Rows);
+            if (dx == 0 && dy < 0 && area.Y == top && area.X == 0 && area.Width == _back.Columns)
             {
-                KeepRowsLeavingTheTop(Math.Min(-dy, area.Height));
+                KeepRowsLeavingTheTop(top, Math.Min(-dy, area.Height));
             }
 
             var saved = CaptureCore(area);
@@ -1306,38 +1350,43 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         return true;
     }
 
-    // Called under the lock: the pinned rows at the bottom stay at the bottom. The rows above them get fewer or more; with
-    // KeepCursorRowOnShrink, fewer rows first take the blank rows at the bottom of that part (one is left, for the next line
-    // written), and only then move its top rows into the scrollback. With no row left above the pinned rows, the last row
-    // written there is kept aside instead (it may be a line written in part) and comes back at the top when there is room again,
-    // and no blank row goes into the scrollback. Pinned rows that do not fit in the new canvas are cut at their top (the last
-    // row, often an input line, stays), and never go into the scrollback.
+    // Called under the lock: the pinned rows at the bottom stay at the bottom (at the top with ScrollbackPinnedAtTop). The rows
+    // that scroll get fewer or more; with KeepCursorRowOnShrink, fewer rows first take the blank rows at the bottom of that part (one
+    // is left, for the next line written), and only then move its top rows into the scrollback. With no row left for that part,
+    // the last row written there is kept aside instead (it may be a line written in part) and comes back at the first row of the
+    // part when there is room again, and no blank row goes into the scrollback. Pinned rows that do not fit in the new canvas are
+    // cut at their top (the last row, often an input line, stays), or at their bottom when they are at the top, and never go into
+    // the scrollback.
     private void ResizeKeepingPinnedRows(int columns, int rows, int pinned)
     {
-        var pinnedTop = _back.Rows - pinned;
-        var bottom = CaptureCore(new CellRect(0, pinnedTop, _back.Columns, pinned));
-        var cursorPinned = _cursorRow >= pinnedTop;
-        var above = Math.Max(0, rows - pinned);
-        var removed = pinnedTop - above;
-        if (removed > 0 && KeepCursorRowOnShrink && above == 0)
+        var atTop = ScrollbackPinnedAtTop;
+        var pinnedStart = atTop ? 0 : _back.Rows - pinned;
+        // (the part that scrolls: its first row, and its rows, before and after)
+        var start = atTop ? pinned : 0;
+        var height = _back.Rows - pinned;
+        var room = Math.Max(0, rows - pinned);
+        var kept = CaptureCore(new CellRect(0, pinnedStart, _back.Columns, pinned));
+        var cursorPinned = _cursorRow >= pinnedStart && _cursorRow < pinnedStart + pinned;
+        var removed = height - room;
+        if (removed > 0 && KeepCursorRowOnShrink && room == 0)
         {
-            var last = pinnedTop - 1;
-            while (last >= 0 && IsBlankRow(last))
+            var last = start + height - 1;
+            while (last >= start && IsBlankRow(last))
             {
                 last--;
             }
 
-            if (last >= 0)
+            if (last >= start)
             {
                 _rowKeptAside = _back.Row(last).ToArray();
-                MoveUpForResize(last, pinnedTop);
+                MoveUpForResize(last - start, start, height);
             }
         }
         else if (removed > 0 && KeepCursorRowOnShrink)
         {
-            var lowest = cursorPinned ? 0 : _cursorRow + 1;
+            var lowest = cursorPinned ? start : _cursorRow + 1;
             var blank = 0;
-            while (blank < pinnedTop - lowest && IsBlankRow(pinnedTop - 1 - blank))
+            while (blank < start + height - lowest && IsBlankRow(start + height - 1 - blank))
             {
                 blank++;
             }
@@ -1345,24 +1394,25 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             var shift = removed - Math.Max(0, blank - 1);
             if (!cursorPinned)
             {
-                shift = Math.Max(shift, _cursorRow - (above - 1));
+                shift = Math.Max(shift, _cursorRow - start - (room - 1));
             }
 
-            MoveUpForResize(shift, pinnedTop);
+            MoveUpForResize(shift, start, height);
         }
 
-        FillCore(new CellRect(0, pinnedTop, _back.Columns, pinned), new Rune(' '), Pen, ignoreClip: true);
+        FillCore(new CellRect(0, pinnedStart, _back.Columns, pinned), new Rune(' '), Pen, ignoreClip: true);
         _back.Resize(columns, rows, Pen);
-        var target = new CellRect(0, rows - pinned, columns, pinned);
-        BlitCore(bottom, bottom.Bounds, 0, rows - pinned, target, skipBlanks: false);
+        var newStart = atTop ? 0 : rows - pinned;
+        var target = new CellRect(0, newStart, columns, pinned);
+        BlitCore(kept, kept.Bounds, 0, newStart, target, skipBlanks: false);
         if (cursorPinned)
         {
-            _cursorRow += rows - pinned - pinnedTop;
+            _cursorRow += newStart - pinnedStart;
         }
 
-        if (_rowKeptAside is not null && above > 0)
+        if (_rowKeptAside is not null && room > 0)
         {
-            PutRow(_rowKeptAside, 0);
+            PutRow(_rowKeptAside, start);
             _rowKeptAside = null;
         }
     }
@@ -1382,20 +1432,21 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         }
     }
 
-    // Called under the lock: moves the top `rows` rows of the region [0, height) into the scrollback and the rest up, for a resize.
-    private void MoveUpForResize(int shift, int height)
+    // Called under the lock: moves the top `shift` rows of the rows [start, start + height) into the scrollback and the rest up,
+    // for a resize.
+    private void MoveUpForResize(int shift, int start, int height)
     {
         if (shift <= 0)
         {
             return;
         }
 
-        var area = new CellRect(0, 0, _back.Columns, height);
-        KeepRowsLeavingTheTop(Math.Min(shift, height));
+        var area = new CellRect(0, start, _back.Columns, height);
+        KeepRowsLeavingTheTop(start, Math.Min(shift, height));
         var saved = CaptureCore(area);
         FillCore(area, new Rune(' '), Pen, ignoreClip: true);
-        BlitCore(saved, saved.Bounds, 0, -shift, area, skipBlanks: false);
-        if (_cursorRow < height)
+        BlitCore(saved, saved.Bounds, 0, start - shift, area, skipBlanks: false);
+        if (_cursorRow >= start && _cursorRow < start + height)
         {
             _cursorRow -= shift;
         }
@@ -1417,8 +1468,9 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         return true;
     }
 
-    // Called under the lock before the top `count` rows of the back buffer scroll off the screen: they become scrollback at the next Present.
-    private void KeepRowsLeavingTheTop(int count)
+    // Called under the lock before `count` rows of the back buffer from row `top` scroll off the screen (the top of the part that
+    // scrolls): they become scrollback at the next Present.
+    private void KeepRowsLeavingTheTop(int top, int count)
     {
         if (_scrollback.Limit == 0)
         {
@@ -1427,7 +1479,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
         for (var y = 0; y < count; y++)
         {
-            _pendingScrollback.Add(_back.Row(y).ToArray());
+            _pendingScrollback.Add(_back.Row(top + y).ToArray());
             _pendingRowCount = _pendingRowCount == int.MaxValue ? int.MaxValue : _pendingRowCount + 1;
         }
     }
@@ -1452,15 +1504,19 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         _scrollbackOffset = (int)Math.Min(offset, _scrollback.Count);
     }
 
-    // Called under the lock: the rows of the view that scroll back, above the pinned rows (none when the pinned rows fill the canvas).
+    // Called under the lock: the rows of the view that scroll back, beside the pinned rows (none when the pinned rows fill the canvas).
     private int ScrolledRows(int rows) => Math.Max(0, rows - ScrollbackPinnedRows);
 
-    // Called under the lock: destination holds the front buffer; shift it down and put the scrollback rows above it. The pinned
-    // rows at the bottom keep the front buffer's rows.
+    // Called under the lock: the first row of the view that scrolls back: under the pinned rows when they are at the top.
+    private int ScrolledTop(int rows) => ScrollbackPinnedAtTop ? Math.Min(ScrollbackPinnedRows, rows) : 0;
+
+    // Called under the lock: destination holds the front buffer; shift the part that scrolls down and put the scrollback rows above
+    // it. The pinned rows keep the front buffer's rows.
     private void ComposeScrolledView(CellGrid destination)
     {
         var columns = destination.Columns;
         var rows = ScrolledRows(destination.Rows);
+        var top = ScrolledTop(destination.Rows);
         for (var y = rows - 1; y >= 0; y--)
         {
             var line = _scrollback.Count - _scrollbackOffset + y;
@@ -1469,7 +1525,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 var source = line - _scrollback.Count;
                 for (var x = 0; x < columns; x++)
                 {
-                    destination[x, y] = _front[x, source];
+                    destination[x, top + y] = _front[x, top + source];
                 }
 
                 continue;
@@ -1479,12 +1535,12 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             var cells = _scrollback[line];
             for (var x = 0; x < columns; x++)
             {
-                destination[x, y] = x < cells.Length ? cells[x] : Cell.Blank();
+                destination[x, top + y] = x < cells.Length ? cells[x] : Cell.Blank();
             }
 
-            if (cells.Length > columns && destination[columns - 1, y].Width == CellWidth.WideLead)
+            if (cells.Length > columns && destination[columns - 1, top + y].Width == CellWidth.WideLead)
             {
-                destination[columns - 1, y] = Cell.Blank(destination[columns - 1, y].Style);
+                destination[columns - 1, top + y] = Cell.Blank(destination[columns - 1, top + y].Style);
             }
         }
     }

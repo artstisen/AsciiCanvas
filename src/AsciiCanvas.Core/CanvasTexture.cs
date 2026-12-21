@@ -84,7 +84,7 @@ public sealed record CanvasTexture
     /// <summary>True (the default) to dither between neighboring shades, which turns the steps into a fine grain; false shows bands.</summary>
     public bool Dither { get; init; } = true;
 
-    /// <summary>True (the default) to paint the texture on all rows; false leaves the bottom <see cref="CellCanvas.ScrollbackPinnedRows"/> plain.</summary>
+    /// <summary>True (the default) to paint the texture on all rows; false leaves the <see cref="CellCanvas.ScrollbackPinnedRows"/> plain (at the bottom, or at the top with <see cref="CellCanvas.ScrollbackPinnedAtTop"/>).</summary>
     public bool CoverPinnedRows { get; init; } = true;
 
     /// <summary>The shade of one cell: 0 is the background, up to <see cref="Strength"/>.</summary>

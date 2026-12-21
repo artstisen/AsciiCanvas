@@ -587,6 +587,106 @@ public class TerminalRegionTests
         Assert.Equal(5, output.CursorRow);
     }
 
+    [Fact]
+    public void WriteLine_WithPinnedRowsAtTheTop_ScrollsTheRowsUnderThem_AndKeepsThemInTheScrollback()
+    {
+        using var canvas = new CellCanvas(3, 4) { ScrollbackLimit = 10, ScrollbackPinnedRows = 1, ScrollbackPinnedAtTop = true };
+        var output = new TextTerminal(canvas) { MarginTop = 1 };
+        canvas.Write(0, 0, ">");
+
+        output.WriteLine("aaa");
+        output.WriteLine("bbb");
+        output.WriteLine("ccc");
+        output.WriteLine("ddd");
+
+        Assert.Equal([">  ", "ccc", "ddd", "   "], Rows(canvas));
+        Assert.Equal(2, canvas.ScrollbackCount);
+    }
+
+    [Fact]
+    public void CopyFrame_ScrolledBackWithPinnedRowsAtTheTop_ShowsTheScrollbackUnderThem_AndKeepsTheCursorInThem()
+    {
+        using var canvas = new CellCanvas(3, 4) { ScrollbackLimit = 10, ScrollbackPinnedRows = 1, ScrollbackPinnedAtTop = true };
+        var output = new TextTerminal(canvas) { MarginTop = 1 };
+        var input = new TextTerminal(canvas) { MarginBottom = int.MaxValue };
+        output.WriteLine("aaa");
+        output.WriteLine("bbb");
+        output.WriteLine("ccc");
+        output.WriteLine("ddd");
+        input.Write("> ");
+        canvas.Present();
+
+        canvas.ScrollbackOffset = 2;
+        var grid = new CellGrid(1, 1);
+        var frame = canvas.CopyFrame(grid);
+
+        Assert.Equal([">", "aaa", "bbb", "ccc"], ViewRows(grid));
+        Assert.Equal((2, 0, true), (frame.CursorColumn, frame.CursorRow, frame.CursorVisible));
+    }
+
+    [Fact]
+    public void CopyFrame_ScrolledBackWithPinnedRowsAtTheTop_MovesACursorInTheRowsUnderThem_AndHidesItBelowTheView()
+    {
+        using var canvas = new CellCanvas(3, 5) { ScrollbackLimit = 10, ScrollbackPinnedRows = 1, ScrollbackPinnedAtTop = true };
+        var output = new TextTerminal(canvas) { MarginTop = 1 };
+        foreach (var line in (string[])["aaa", "bbb", "ccc", "ddd", "eee"])
+        {
+            output.WriteLine(line);
+        }
+
+        output.SetCursorPosition(0, 3);
+        output.Write("x");
+        canvas.Present();
+
+        canvas.ScrollbackOffset = 1;
+        var near = canvas.CopyFrame(new CellGrid(1, 1));
+        canvas.ScrollbackOffset = 2;
+        var far = canvas.CopyFrame(new CellGrid(1, 1));
+
+        Assert.Equal((1, 4, true), (near.CursorColumn, near.CursorRow, near.CursorVisible));
+        Assert.False(far.CursorVisible);
+    }
+
+    [Fact]
+    public void Resize_WithPinnedRowsAtTheTop_KeepsThemThere_AndMovesTheTopRowsUnderThemIntoTheScrollback()
+    {
+        using var canvas = new CellCanvas(3, 6) { ScrollbackLimit = 10, ScrollbackPinnedRows = 2, ScrollbackPinnedAtTop = true };
+        var output = new TextTerminal(canvas) { MarginTop = 2 };
+        canvas.Write(0, 0, ">");
+        canvas.Write(0, 1, "---");
+        output.WriteLine("aaa");
+        output.WriteLine("bbb");
+        output.WriteLine("ccc");
+
+        canvas.Resize(3, 4);
+        output.Write("d");
+
+        Assert.Equal([">  ", "---", "ccc", "d  "], Rows(canvas));
+        Assert.Equal(2, canvas.ScrollbackCount);
+
+        canvas.Resize(3, 6);
+
+        Assert.Equal([">  ", "---", "ccc", "d  ", "   ", "   "], Rows(canvas));
+    }
+
+    [Fact]
+    public void Scroll_UnderPinnedRowsAtTheTop_ButNotRightUnderThem_KeepsNoRows()
+    {
+        using var canvas = new CellCanvas(3, 4) { ScrollbackLimit = 10, ScrollbackPinnedRows = 1, ScrollbackPinnedAtTop = true };
+        canvas.Write(0, 2, "aaa");
+
+        canvas.Scroll(new CellRect(0, 2, 3, 2), 0, -1);
+        canvas.Scroll(new CellRect(0, 0, 3, 4), 0, -1);
+
+        Assert.Equal(0, ScrollbackAfterPresent(canvas));
+    }
+
+    private static int ScrollbackAfterPresent(CellCanvas canvas)
+    {
+        canvas.Present();
+        return canvas.ScrollbackCount;
+    }
+
     private static string[] Rows(CellCanvas canvas)
     {
         canvas.Present();

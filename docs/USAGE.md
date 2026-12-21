@@ -344,7 +344,7 @@ canvas.Texture = new CanvasTexture
     Strength = 7,           // shades above the background, 1 to CanvasTexture.MaxStrength (8)
     Fade = 60,              // percent of the width, from the right edge, that it fades out over (10 to 100)
     Dither = true,          // a fine grain between the shades; false shows bands
-    CoverPinnedRows = true, // false leaves the bottom ScrollbackPinnedRows plain (an input line, a status line)
+    CoverPinnedRows = true, // false leaves the ScrollbackPinnedRows plain (an input line, a status line)
 };
 canvas.Texture = null;      // none (the default)
 ```
@@ -367,6 +367,19 @@ lower than the pinned rows keeps the last of them (the input line stays) and cut
 scrollback, and a larger canvas shows them at its bottom again. The last row written above them is then kept aside, not put in the
 scrollback (it may be a line written in part), and comes back at the top when there is room again: a larger canvas, or fewer
 `ScrollbackPinnedRows` than the canvas has rows. A canvas no higher than its pinned rows shows them also when scrolled back.
+
+With `canvas.ScrollbackPinnedAtTop = true` the pinned rows are the rows at the top instead: a program that keeps its input line
+above the text it writes. The text then scrolls under them, in a terminal with `MarginTop` as high as the pinned rows; only rows
+that leave the top of a full-width area starting right under the pinned rows become scrollback. While the view is scrolled back
+the scrollback shows under the pinned rows, and a resize keeps them at the top (a canvas made lower than they are cuts them at
+their bottom). Rows already drawn stay where they are when the setting changes, so the program draws them again.
+
+```csharp
+var input = new TextTerminal(canvas) { MarginBottom = int.MaxValue };        // the input line on the first row
+var output = new TextTerminal(canvas) { MarginTop = 2 };                     // scrolls under the first two rows
+canvas.ScrollbackPinnedRows = 2;
+canvas.ScrollbackPinnedAtTop = true;                                         // the input line and a status line stay at the top
+```
 
 ## A frame of cells
 
