@@ -428,15 +428,14 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 if (_rowKeptAside is not null && value < _back.Rows)
                 {
                     // (fewer pinned rows than the canvas has: there is room for the row again)
-                    PutRow(_rowKeptAside, ScrollbackPinnedAtTop ? value : 0);
+                    PutRow(_rowKeptAside, FirstScrolledRow(value));
                     _rowKeptAside = null;
                     _changed = true;
                 }
 
                 if (viewChanged)
                 {
-                    _version++;
-                    _frameInfo = _frameInfo with { Version = _version };
+                    NextVersion();
                 }
             }
 
@@ -474,8 +473,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 field = value;
                 if (viewChanged)
                 {
-                    _version++;
-                    _frameInfo = _frameInfo with { Version = _version };
+                    NextVersion();
                 }
             }
 
@@ -575,7 +573,8 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
     /// <summary>
     /// The most rows kept in the scrollback; 0 (the default) turns it off and clears it. With scrollback on, the rows that an upward
-    /// <see cref="Scroll"/> of a full-width region starting at row 0 pushes off the top are kept, as a terminal does, and the user can
+    /// <see cref="Scroll"/> of a full-width region starting at row 0 (or right under the pinned rows, with
+    /// <see cref="ScrollbackPinnedAtTop"/>) pushes off the top are kept, as a terminal does, and the user can
     /// scroll back to them (<see cref="ScrollbackOffset"/>). Hosts then use the mouse wheel and Shift+PageUp/PageDown for scrolling
     /// instead of passing them to the program, so leave it off in programs that need those.
     /// </summary>
@@ -856,8 +855,8 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     /// bottom (as many of the last of them as fit), or at the top with <see cref="ScrollbackPinnedAtTop"/> (as many of the first of
     /// them as fit), and presents the result. With
     /// <see cref="KeepCursorRowOnShrink"/>, a canvas made shorter than the cursor row is first scrolled up so the cursor row stays;
-    /// one made no higher than the pinned rows keeps the last row written above them aside, and puts it back at the top when
-    /// there is room again. A <see cref="ResizeEvent"/> is posted to <see cref="Input"/>.
+    /// one made no higher than the pinned rows keeps the last row written in the rows that scroll aside, and puts it back at the first
+    /// of those rows (the top row, or the row under the pinned rows at the top) when there is room again. A <see cref="ResizeEvent"/> is posted to <see cref="Input"/>.
     /// </summary>
     /// <param name="columns">The new number of columns (at least 1).</param>
     /// <param name="rows">The new number of rows (at least 1).</param>
@@ -1272,7 +1271,8 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     /// <summary>
     /// Moves the content of a region by (<paramref name="dx"/>, <paramref name="dy"/>) cells; the vacated area is cleared.
     /// Negative <paramref name="dy"/> scrolls up. With <see cref="ScrollbackLimit"/> above 0, scrolling a full-width region that starts
-    /// at row 0 straight up keeps the rows that leave the top in the scrollback.
+    /// at row 0 (or right under the pinned rows, with <see cref="ScrollbackPinnedAtTop"/>) straight up keeps the rows that leave the top
+    /// in the scrollback.
     /// </summary>
     /// <param name="region">The area to scroll.</param>
     /// <param name="dx">Columns to move right.</param>
@@ -1345,8 +1345,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         }
 
         _scrollbackOffset = offset;
-        _version++;
-        _frameInfo = _frameInfo with { Version = _version };
+        NextVersion();
         return true;
     }
 
@@ -1362,7 +1361,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
         var atTop = ScrollbackPinnedAtTop;
         var pinnedStart = atTop ? 0 : _back.Rows - pinned;
         // (the part that scrolls: its first row, and its rows, before and after)
-        var start = atTop ? pinned : 0;
+        var start = FirstScrolledRow(pinned);
         var height = _back.Rows - pinned;
         var room = Math.Max(0, rows - pinned);
         var kept = CaptureCore(new CellRect(0, pinnedStart, _back.Columns, pinned));
@@ -1410,9 +1409,10 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
             _cursorRow += newStart - pinnedStart;
         }
 
-        if (_rowKeptAside is not null && room > 0)
+        // (only when the canvas is higher than all its pinned rows: a canvas that was already lower counted fewer of them above)
+        if (_rowKeptAside is not null && rows > ScrollbackPinnedRows)
         {
-            PutRow(_rowKeptAside, start);
+            PutRow(_rowKeptAside, FirstScrolledRow(ScrollbackPinnedRows));
             _rowKeptAside = null;
         }
     }
@@ -1508,7 +1508,17 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     private int ScrolledRows(int rows) => Math.Max(0, rows - ScrollbackPinnedRows);
 
     // Called under the lock: the first row of the view that scrolls back: under the pinned rows when they are at the top.
-    private int ScrolledTop(int rows) => ScrollbackPinnedAtTop ? Math.Min(ScrollbackPinnedRows, rows) : 0;
+    private int ScrolledTop(int rows) => FirstScrolledRow(Math.Min(ScrollbackPinnedRows, rows));
+
+    // Called under the lock: the first row that scrolls with this many rows pinned: under them at the top, else row 0.
+    private int FirstScrolledRow(int pinned) => ScrollbackPinnedAtTop ? pinned : 0;
+
+    // Called under the lock: a new version of the view, so the host draws it again.
+    private void NextVersion()
+    {
+        _version++;
+        _frameInfo = _frameInfo with { Version = _version };
+    }
 
     // Called under the lock: destination holds the front buffer; shift the part that scrolls down and put the scrollback rows above
     // it. The pinned rows keep the front buffer's rows.

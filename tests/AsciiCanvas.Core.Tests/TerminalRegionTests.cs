@@ -670,6 +670,24 @@ public class TerminalRegionTests
     }
 
     [Fact]
+    public void Resize_LowerThanPinnedRowsAtTheTop_AndHigherAgain_PutsTheLineKeptAsideUnderThem_NotInThem()
+    {
+        using var canvas = new CellCanvas(5, 6) { ScrollbackLimit = 10, ScrollbackPinnedRows = 2, ScrollbackPinnedAtTop = true };
+        var output = new TextTerminal(canvas) { MarginTop = 2 };
+        canvas.Write(0, 0, ">");
+        canvas.Write(0, 1, "---");
+        output.WriteLine("aaa");
+        output.Write("bb");
+
+        canvas.Resize(5, 1);
+        canvas.Resize(5, 6);
+        canvas.Write(0, 1, "---");
+        output.Write("X");
+
+        Assert.Equal([">    ", "---  ", "bbX  ", "     ", "     ", "     "], Rows(canvas));
+    }
+
+    [Fact]
     public void Scroll_UnderPinnedRowsAtTheTop_ButNotRightUnderThem_KeepsNoRows()
     {
         using var canvas = new CellCanvas(3, 4) { ScrollbackLimit = 10, ScrollbackPinnedRows = 1, ScrollbackPinnedAtTop = true };

@@ -372,7 +372,8 @@ With `canvas.ScrollbackPinnedAtTop = true` the pinned rows are the rows at the t
 above the text it writes. The text then scrolls under them, in a terminal with `MarginTop` as high as the pinned rows; only rows
 that leave the top of a full-width area starting right under the pinned rows become scrollback. While the view is scrolled back
 the scrollback shows under the pinned rows, and a resize keeps them at the top (a canvas made lower than they are cuts them at
-their bottom). Rows already drawn stay where they are when the setting changes, so the program draws them again.
+their bottom, and the last row written under them is kept aside and comes back right under them when there is room again).
+Rows already drawn stay where they are when the setting changes, so the program draws them again.
 
 ```csharp
 var input = new TextTerminal(canvas) { MarginBottom = int.MaxValue };        // the input line on the first row
