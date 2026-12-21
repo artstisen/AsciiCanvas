@@ -855,8 +855,9 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     /// bottom (as many of the last of them as fit), or at the top with <see cref="ScrollbackPinnedAtTop"/> (as many of the first of
     /// them as fit), and presents the result. With
     /// <see cref="KeepCursorRowOnShrink"/>, a canvas made shorter than the cursor row is first scrolled up so the cursor row stays;
-    /// one made no higher than the pinned rows keeps the last row written in the rows that scroll aside, and puts it back at the first
-    /// of those rows (the top row, or the row under the pinned rows at the top) when there is room again. A <see cref="ResizeEvent"/> is posted to <see cref="Input"/>.
+    /// one made no higher than the pinned rows puts the rows written in the rows that scroll into the scrollback, but keeps the last
+    /// of them aside while the cursor is on it (a line written in part), and puts it back at the first of those rows (the top row, or
+    /// the row under the pinned rows at the top) when there is room again. A <see cref="ResizeEvent"/> is posted to <see cref="Input"/>.
     /// </summary>
     /// <param name="columns">The new number of columns (at least 1).</param>
     /// <param name="rows">The new number of rows (at least 1).</param>
@@ -1353,7 +1354,9 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     // that scroll get fewer or more; with KeepCursorRowOnShrink, fewer rows first take the blank rows at the bottom of that part (one
     // is left, for the next line written), and only then move its top rows into the scrollback. With no row left for that part,
     // the last row written there is kept aside instead (it may be a line written in part) and comes back at the first row of the
-    // part when there is room again, and no blank row goes into the scrollback. Pinned rows that do not fit in the new canvas are
+    // part when there is room again, and no blank row goes into the scrollback. That is only while the cursor is on that row:
+    // with the cursor after it (a whole line written) or in the pinned rows (an input line), the rows written go into the
+    // scrollback instead, and nothing is kept aside. Pinned rows that do not fit in the new canvas are
     // cut at their top (the last row, often an input line, stays), or at their bottom when they are at the top, and never go into
     // the scrollback.
     private void ResizeKeepingPinnedRows(int columns, int rows, int pinned)
@@ -1375,7 +1378,14 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 last--;
             }
 
-            if (last >= start)
+            if (last >= start && (cursorPinned || _cursorRow > last))
+            {
+                // (the cursor after the last row written, as after a whole line, or in the pinned rows, as while an input line
+                // is typed: the rows written go into the scrollback, and an empty row comes back, so the next line goes after
+                // them and not over the last)
+                MoveUpForResize(last + 1 - start, start, height);
+            }
+            else if (last >= start)
             {
                 _rowKeptAside = _back.Row(last).ToArray();
                 MoveUpForResize(last - start, start, height);

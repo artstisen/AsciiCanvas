@@ -253,7 +253,7 @@ public class TerminalRegionTests
     }
 
     [Fact]
-    public void Resize_LowerThanThePinnedRows_AndLargerAgain_KeepsTheLastOfThemAtTheBottom_AndNoneInTheScrollback()
+    public void Resize_LowerThanThePinnedRows_AndLargerAgain_KeepsTheLastOfThemAtTheBottom_AndTheLinesAboveInTheScrollback()
     {
         using var canvas = new CellCanvas(3, 6) { ScrollbackLimit = 10, ScrollbackPinnedRows = 3 };
         var output = new TextTerminal(canvas) { MarginBottom = 3 };
@@ -267,15 +267,40 @@ public class TerminalRegionTests
         canvas.Resize(3, 2);
 
         Assert.Equal(["iii", ">  "], Rows(canvas));
-        // (the rows above the last row written ("aaa"), not "---", and no blank row; "bbb" is kept for when there is room again)
-        Assert.Equal(1, canvas.ScrollbackCount);
+        // (the lines written, whole, with the cursor on the input line: "aaa" and "bbb", not "---", and no blank row)
+        Assert.Equal(2, canvas.ScrollbackCount);
 
         canvas.Resize(3, 6);
         input.Write("x");
 
-        Assert.Equal(["bbb", "   ", "   ", "   ", "iii", ">x "], Rows(canvas));
+        Assert.Equal(["   ", "   ", "   ", "   ", "iii", ">x "], Rows(canvas));
         Assert.Equal(5, canvas.CursorRow);
-        Assert.Equal(["aaa"], Scrollback(canvas));
+        Assert.Equal(["aaa", "bbb"], Scrollback(canvas));
+    }
+
+    [Fact]
+    public void Resize_LowerThanThePinnedRows_AfterAWholeLine_PutsTheLineInTheScrollback_SoTheNextIsNotWrittenOverIt()
+    {
+        using var canvas = new CellCanvas(10, 6) { ScrollbackLimit = 10, ScrollbackPinnedRows = 2 };
+        var output = new TextTerminal(canvas) { MarginBottom = 2 };
+        output.WriteLine("one");
+
+        canvas.Resize(10, 2);
+        (output.MarginBottom, canvas.ScrollbackPinnedRows) = (1, 1);
+        output.WriteLine("two");
+
+        // (one row scrolls in this window: the lines read one at a time, the oldest first)
+        canvas.Present();
+        Assert.Equal(2, canvas.ScrollbackCount);
+        string Back(int offset)
+        {
+            canvas.ScrollbackOffset = offset;
+            var grid = new CellGrid(1, 1);
+            canvas.CopyFrame(grid);
+            return ViewRows(grid)[0];
+        }
+
+        Assert.Equal(("one", "two"), (Back(2), Back(1)));
     }
 
     [Fact]
@@ -333,8 +358,9 @@ public class TerminalRegionTests
 
         output.Write("c");
 
-        Assert.Equal(["bbb", "c  ", "   ", "   ", "   ", "   ", "   ", ">  "], Rows(canvas));
-        Assert.Equal(["aaa"], Scrollback(canvas));
+        // (the whole lines in the scrollback once, and the next line under them, not over the last)
+        Assert.Equal(["c  ", "   ", "   ", "   ", "   ", "   ", "   ", ">  "], Rows(canvas));
+        Assert.Equal(["aaa", "bbb"], Scrollback(canvas));
     }
 
     [Theory]

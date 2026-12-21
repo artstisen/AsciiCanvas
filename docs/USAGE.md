@@ -364,15 +364,15 @@ number. While the view is scrolled back, those rows stay where they are and the 
 visible in them. When the canvas is resized, they stay at the bottom; with `KeepCursorRowOnShrink`, a smaller canvas first takes the
 blank rows above them (one is left, for the next line) and only then moves the top rows into the scrollback. A canvas made
 lower than the pinned rows keeps the last of them (the input line stays) and cuts the rest at their top; they never go into the
-scrollback, and a larger canvas shows them at its bottom again. The last row written above them is then kept aside, not put in the
-scrollback (it may be a line written in part), and comes back at the top when there is room again: a larger canvas, or fewer
-`ScrollbackPinnedRows` than the canvas has rows. A canvas no higher than its pinned rows shows them also when scrolled back.
+scrollback, and a larger canvas shows them at its bottom again. The rows written above them then go into the scrollback, but
+while the cursor is on the last of them (a line written in part) that row is kept aside instead, and comes back at the top when
+there is room again: a larger canvas, or fewer `ScrollbackPinnedRows` than the canvas has rows. A canvas no higher than its pinned rows shows them also when scrolled back.
 
 With `canvas.ScrollbackPinnedAtTop = true` the pinned rows are the rows at the top instead: a program that keeps its input line
 above the text it writes. The text then scrolls under them, in a terminal with `MarginTop` as high as the pinned rows; only rows
 that leave the top of a full-width area starting right under the pinned rows become scrollback. While the view is scrolled back
 the scrollback shows under the pinned rows, and a resize keeps them at the top (a canvas made lower than they are cuts them at
-their bottom, and the last row written under them is kept aside and comes back right under them when there is room again).
+their bottom, and a row kept aside comes back right under them when there is room again).
 Rows already drawn stay where they are when the setting changes, so the program draws them again.
 
 ```csharp
