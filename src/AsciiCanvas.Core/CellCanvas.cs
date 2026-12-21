@@ -573,7 +573,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
 
     /// <summary>
     /// The most rows kept in the scrollback; 0 (the default) turns it off and clears it. With scrollback on, the rows that an upward
-    /// <see cref="Scroll"/> of a full-width region starting at row 0 (or right under the pinned rows, with
+    /// <see cref="Scroll"/> of a full-width region starting at row 0 (right under the pinned rows instead, with
     /// <see cref="ScrollbackPinnedAtTop"/>) pushes off the top are kept, as a terminal does, and the user can
     /// scroll back to them (<see cref="ScrollbackOffset"/>). Hosts then use the mouse wheel and Shift+PageUp/PageDown for scrolling
     /// instead of passing them to the program, so leave it off in programs that need those.
@@ -870,7 +870,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
                 return;
             }
 
-            // (also when the pinned rows fill the canvas, or do not fit in the new one: they stay at the bottom all the same)
+            // (also when the pinned rows fill the canvas, or do not fit in the new one: they stay at the bottom, or at the top, all the same)
             // (a row kept aside is only there while the pinned rows fill the canvas, so it goes back with them below)
             var pinned = Math.Min(ScrollbackPinnedRows, _back.Rows);
             if (pinned > 0)
@@ -1272,7 +1272,7 @@ public sealed class CellCanvas(int columns = 80, int rows = 25) : IDisposable
     /// <summary>
     /// Moves the content of a region by (<paramref name="dx"/>, <paramref name="dy"/>) cells; the vacated area is cleared.
     /// Negative <paramref name="dy"/> scrolls up. With <see cref="ScrollbackLimit"/> above 0, scrolling a full-width region that starts
-    /// at row 0 (or right under the pinned rows, with <see cref="ScrollbackPinnedAtTop"/>) straight up keeps the rows that leave the top
+    /// at row 0 (right under the pinned rows instead, with <see cref="ScrollbackPinnedAtTop"/>) straight up keeps the rows that leave the top
     /// in the scrollback.
     /// </summary>
     /// <param name="region">The area to scroll.</param>

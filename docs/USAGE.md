@@ -365,7 +365,7 @@ visible in them. When the canvas is resized, they stay at the bottom; with `Keep
 blank rows above them (one is left, for the next line) and only then moves the top rows into the scrollback. A canvas made
 lower than the pinned rows keeps the last of them (the input line stays) and cuts the rest at their top; they never go into the
 scrollback, and a larger canvas shows them at its bottom again. The rows written above them then go into the scrollback, but
-while the cursor is on the last of them (a line written in part) that row is kept aside instead, and comes back at the top when
+while the cursor is on the last row written (a line written in part) that row is kept aside instead, and comes back at the top when
 there is room again: a larger canvas, or fewer `ScrollbackPinnedRows` than the canvas has rows. A canvas no higher than its pinned rows shows them also when scrolled back.
 
 With `canvas.ScrollbackPinnedAtTop = true` the pinned rows are the rows at the top instead: a program that keeps its input line
@@ -500,7 +500,8 @@ return CanvasApp.RunTerminal(async terminal =>
 
 A `TextTerminal` can write in some of the rows only: `MarginTop` and `MarginBottom` are rows above and below it that it never writes
 to or scrolls. They follow the canvas when it is resized, and at least one row is always left, so `MarginTop = int.MaxValue` keeps a
-terminal on the last row. Only a terminal whose rows start at row 0 feeds the scrollback. `Pen` gives a terminal a style of its own
+terminal on the last row, and `MarginBottom = int.MaxValue` keeps it on the row of `MarginTop`. Only a terminal whose rows start at
+row 0 (right under the pinned rows instead, with `ScrollbackPinnedAtTop`) feeds the scrollback. `Pen` gives a terminal a style of its own
 (null: the canvas `Pen`), so two terminals on one canvas can write in different colors, and `Resized` is raised on the reading
 thread when a read takes a `ResizeEvent`, so the program can redraw what lies outside the terminals. `MarginLeft` is a gutter: columns at the left that the terminal never writes to, where each line starts
 after a line break, a carriage return, `Clear` and a wrap, with the tab stops counted from it (the scrollback keeps working; text

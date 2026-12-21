@@ -32,7 +32,7 @@ public sealed class TextTerminal(CellCanvas canvas)
     /// Rows above this terminal that it never writes to or scrolls: its text goes in the rows between <see cref="MarginTop"/> and
     /// <see cref="MarginBottom"/>, which follow the canvas when it is resized. A margin that leaves no room keeps at least one row,
     /// so <c>MarginTop = int.MaxValue</c> keeps the terminal on the last row, and <c>MarginBottom = int.MaxValue</c> on the row of
-    /// <see cref="MarginTop"/>. 0 by default. Only a region that starts at row 0 (or right under the pinned rows, with
+    /// <see cref="MarginTop"/>. 0 by default. Only a region that starts at row 0 (right under the pinned rows instead, with
     /// <see cref="CellCanvas.ScrollbackPinnedAtTop"/>) feeds the scrollback. Set it before writing.
     /// </summary>
     public int MarginTop { get; set; }
